@@ -1,3 +1,13 @@
+# 2026-11-29 local regression and hosted preflight
+
+Verified the local and remote feature branch at `97b469d68d9302ad3da5ef361810e3e9f03c0356`. This continuation changed only this record.
+
+- Clean `npm ci --no-audit --no-fund`, `npm run typecheck` and `npm run build` passed. An initial invocation used the nonexistent `test:owner` script. The repository's `npm run test:server` passed all 17 isolated SDK/HTTP tests, including anonymous 401 and non-owner 403. These use a fake provider and do not verify hosted access or wallet mutations.
+- Reused the [gameplay smoke script](docs/evidence/prompt-02/closure/gameplay.cjs) against the production build served on loopback. Ran at 1440×900 and 390×844 with screenshots written outside the repository. Both runs exited 0. Crash, Dice, Mines, Roulette, Blackjack, Baccarat, Plinko, Keno and Wheel each completed a round with reconciled virtual balance and recorded result on both viewports. Crash manual cashout and the separate 1.01× auto-cashout passed on both.
+- Shared browser initialization failed before the Supabase Dashboard opened. [Exposed schemas, access token expiry and TOTP mode](docs/evidence/prompt-03/live-preflight/runtime-and-catalog-2026-11-19.md) still require Dashboard readback. Hosted authorization and persistence remain unverified. The owner wallet replacement feature remains outside the current Prompt 3 gate. No hosted changes or public deployment occurred.
+
+---
+
 # 2026-11-29 continuation
 
 Verified the remote feature branch head at 0b97a5b8263113a25f3db9c1f2798e1c15132cff and reviewed the November 19 preflight. The connector exposes no Auth or Data API settings reader, the runtime has no configured Supabase management access token, and the shared browser failed during initialization. The exposed schemas, JWT lifetime and TOTP mode still require Dashboard readback. No new gameplay or hosted integration test ran. No hosted changes or deployment occurred.
