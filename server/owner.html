@@ -1,1 +1,60 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Owner foundation</title></head><body><main><h1>Owner foundation</h1><p>Private nonmonetary test records. No wallet management or money movement.</p><p id="expiry"></p><ul id="records"></ul><form id="record"><label>Note <input name="note" maxlength="200" required></label><button>Save note</button></form><p>Your unsaved note stays in this tab during expiry or an outage. It is not saved in browser storage. Reloading or closing this tab discards it.</p><form id="stepup" hidden><label>Fresh authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label><button>Verify code</button></form><a id="signin" href="/owner/login" target="_blank" rel="noopener" hidden>Sign in in a new tab, then return here</a><button id="retry">Refresh access</button><button id="logout">Sign out</button><p id="message" role="status"></p></main><script src="/owner/panel.js" defer></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Owner panel · My Casino</title>
+  <link rel="stylesheet" href="/owner/panel.css">
+  <script src="/owner/panel.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><a href="/">My Casino</a><button id="logout" hidden>Sign out</button></header>
+    <h1 id="title">Owner panel</h1>
+    <p id="message" role="status" aria-live="polite"></p>
+    <form id="login" class="auth" hidden>
+      <label>Username<input name="username" autocomplete="username" required maxlength="48"></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+      <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+      <button>Sign in</button>
+    </form>
+    <form id="setup" class="auth" hidden>
+      <label>Bootstrap secret<input name="bootstrap" type="password" autocomplete="off" required maxlength="1024"></label>
+      <button>Get authenticator key</button>
+    </form>
+    <form id="enroll" class="auth" hidden>
+      <p>In your authenticator app, add a time-based account called My Casino and enter this key manually.</p>
+      <output id="key"></output>
+      <label>Username<input name="username" autocomplete="username" pattern="[A-Za-z0-9_.@\-]+" maxlength="48" required></label>
+      <label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+      <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+      <button>Create owner account</button>
+    </form>
+    <section id="panel" hidden>
+      <p>Manage the nonpayable demo identifiers shown to visitors.</p>
+      <label for="route">Network route</label>
+      <select id="route"></select>
+      <form id="wallet">
+        <label>Demo identifier<input name="identifier" placeholder="DEMO_EXAMPLE" pattern="DEMO_[A-Z0-9][A-Z0-9_\-]{0,63}" maxlength="69" autocapitalize="characters" spellcheck="false"></label>
+        <label for="visibility">Visibility<select id="visibility" name="status"><option value="enabled">Enabled</option><option value="disabled">Disabled</option><option value="archived">Archived</option></select></label>
+        <fieldset>
+          <legend>Demo fees and limits in whole virtual credits</legend>
+          <div class="limits">
+            <label>Fee<input name="fee" type="number" inputmode="numeric" required min="0" max="1000000000"></label>
+            <label>Minimum<input name="minimum" type="number" inputmode="numeric" required min="0" max="1000000000"></label>
+            <label>Maximum<input name="maximum" type="number" inputmode="numeric" required min="0" max="1000000000"></label>
+          </div>
+        </fieldset>
+        <label>Reason for change<input name="reason" required maxlength="240"></label>
+        <label>Fresh authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+        <div class="actions"><button>Save settings</button><button id="refresh" type="button">Reload route</button></div>
+      </form>
+      <section aria-labelledby="history-title">
+        <h2 id="history-title">Version history</h2>
+        <ol id="history"></ol>
+        <button id="older" hidden>Load earlier versions</button>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,20 +1,9 @@
-# Security & Educational Integrity Policy
+# Security
 
-## 🛡️ Scope of This Project
+My Casino is a virtual-credit casino demo. Public identifiers are nonpayable demo labels. Game credits and game history are stored in the player's browser.
 
-**Maharaja Exchange & Royal Casino** is an open-source, **100% client-side educational simulation**.
+Owner authentication uses a scrypt password hash and an encrypted authenticator key. The server stores hashes of session tokens and checks the request origin and a session-bound CSRF token for writes. Each wallet change consumes a fresh authenticator code and creates an immutable SQLite history row.
 
-- **No Real Money**: The application never processes, accepts, or transmits real currency.
-- **No Backend Servers or Databases**: All session state, virtual `₹` INR balances, and cryptographic seeds reside exclusively in the user's own browser (`localStorage`).
-- **No Tracking or Telemetry**: The platform makes zero external API calls to analytics or tracking servers.
+Serve the owner panel over HTTPS outside loopback. Keep the encryption key, bootstrap secret and SQLite files private. Persist the key and database across restarts and store backups with restricted access. Never include credentials or authenticator keys in an issue report.
 
----
-
-## 🔐 Reporting a Bug or Cryptographic Issue
-
-If you discover:
-1. A flaw in the **FIPS 180-4 SHA-256** or **RFC 2104 HMAC-SHA256** implementation in `services/engine.ts`,
-2. A mathematical discrepancy in any game's Return-to-Player (RTP) or payout multiplier calculation, or
-3. A client-side XSS or dependency vulnerability,
-
-please open a GitHub Issue with reproduction steps or a Pull Request fixing the calculation.
+For a suspected vulnerability, use GitHub's private vulnerability reporting if available, or contact the repository owner privately.

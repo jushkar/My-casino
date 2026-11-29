@@ -9,15 +9,16 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "server:local": "node server/index.js",
-    "test:server": "node --test server/*.test.js"
+    "test:server": "node --test server/*.test.js",
+    "start": "node server/index.js"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
     "@fastify/rate-limit": "11.2.2",
-    "@supabase/supabase-js": "2.119.0",
+    "@fastify/static": "11.0.0",
     "fastify": "5.12.8",
     "lucide-react": "^1.61.0",
-    "pg": "8.23.1",
+    "otpauth": "9.6.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.22.0",
@@ -33,5 +34,8 @@
     "typescript": "^5.2.2",
     "vite": "^5.1.0"
   },
-  "packageManager": "npm@11.9.0"
+  "packageManager": "npm@11.9.0",
+  "engines": {
+    "node": ">=24"
+  }
 }

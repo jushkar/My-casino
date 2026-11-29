@@ -10,3 +10,5 @@ test-results/
 
 # Supabase CLI runtime metadata
 supabase/.temp/
+
+/data/

@@ -1,3 +1,4 @@
+import { DemoWallets } from './DemoWallets';
 import React, { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { engine, formatINR } from '../services/engine';
@@ -75,6 +76,7 @@ export const WalletModal = ({ open, onClose }: { open: boolean; onClose: () => v
       <p>Balance: {formatINR(session.balance)} credits</p>
       <p>VIRTUAL CREDITS ONLY — NO MONETARY VALUE — NO DEPOSITS OR WITHDRAWALS.</p>
       <p>Credits are nontransferable and nonredeemable. This balance exists only in this browser.</p>
+      <DemoWallets />
       <button ref={closeRef} type="button" className="px-4 py-2 bg-amber-500 text-black rounded-xl" onClick={onClose}>Close</button>
     </div>
   </div>;

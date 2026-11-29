@@ -1,0 +1,28 @@
+:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #edf3ff; background: #090e19; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: radial-gradient(ellipse at 30% 0%, #1d2f4f, transparent 65%); min-height: 100vh; }
+main { max-width: 52rem; margin: auto; padding: clamp(1rem, 4vw, 2.5rem); }
+header, .actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+header { justify-content: space-between; border-bottom: 1px solid #42516a; padding-bottom: .75rem; }
+header a { color: #f8cf7a; font-weight: 750; }
+h1 { margin: 1.5rem 0 0; font-size: clamp(1.8rem, 5vw, 2.8rem); }
+h2 { font-size: 1.25rem; }
+p { color: #c2cee0; }
+#message:not(:empty) { border-left: 3px solid #f8cf7a; padding: .6rem .9rem; background: #17253a; }
+form { padding: clamp(.85rem, 3vw, 1.4rem); background: #111c2e; border: 1px solid #42516a; border-radius: 1rem; margin: 1rem 0; display: grid; gap: 1rem; }
+.auth { max-width: 30rem; }
+label { display: block; font-weight: 650; min-width: 0; }
+input, select, button { font: inherit; min-height: 46px; border-radius: .55rem; }
+input, select { margin-top: .3rem; padding: .55rem .7rem; width: 100%; border: 1px solid #62718a; background: #0b1321; }
+button { color: #101726; background: #f8cf7a; border: 1px solid transparent; padding: .55rem 1rem; font-weight: 750; cursor: pointer; width: fit-content; }
+button:disabled { opacity: .65; cursor: wait; }
+button[type=button], #logout, #older { color: #edf3ff; background: #202e45; border-color: #62718a; }
+:focus-visible { outline: 3px solid #8bc5ff; outline-offset: 3px; }
+fieldset { border: 1px solid #42516a; border-radius: .55rem; margin: 0; min-width: 0; }
+.limits { display: grid; gap: .65rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+output { font-family: ui-monospace, monospace; background: #0b1321; padding: .75rem; overflow-wrap: anywhere; user-select: all; }
+ol { padding-left: 1.5rem; }
+li { margin-bottom: .75rem; padding: .65rem; background: #111c2e; border-radius: .5rem; overflow-wrap: anywhere; }
+li p { margin: .25rem 0 0; }
+@media (max-width: 440px) { .limits { grid-template-columns: 1fr; } }

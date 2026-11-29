@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Layout } from '../components/Layout';
+import { DemoWallets } from '../components/DemoWallets';
 import { Link } from 'react-router-dom';
 import { audio } from '../services/audio';
 import { engine, formatINR, LIVE_BAZAR_MARKETS } from '../services/engine';
@@ -483,6 +484,7 @@ export default function Lobby() {
         {/* Live Bets & VIP Leaderboard */}
         <Leaderboard />
       </div>
+      <DemoWallets />
     </Layout>
   );
 }

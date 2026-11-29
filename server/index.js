@@ -1,21 +1,25 @@
-import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { buildApp } from './app.js';
-import { supabaseAuth } from './provider.js';
-import { pgGateway } from './database.js';
-import { tokenBox } from './token-box.js';
-import { ownerProvider } from './owner-service.js';
 
-if (process.env.NODE_ENV === 'production') throw Error('Owner integration is not verified for deployment');
-// Product policy is approved; provider configuration, database grants, revocation
-// bound, key custody and end-to-end verification are NOT approved/verified.
-const OWNER_LIVE_SECURITY_VERIFIED = false;
-let config = {};
-if (OWNER_LIVE_SECURITY_VERIFIED) {
-  const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, ALLOWED_ORIGIN: origin, CSRF_SECRET: csrfSecret,
-    OWNER_DATABASE_URL: dbUrl, OWNER_TOKEN_KEY: tokenKey, OWNER_DATABASE_CA_FILE: caFile } = process.env;
-  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url ?? '') || !key?.startsWith('sb_publishable_') || !/^https:\/\/[^/]+$/.test(origin ?? '') || !csrfSecret || Buffer.byteLength(csrfSecret) < 32 || !/^[a-f0-9]{64}$/.test(tokenKey ?? '')) throw Error('Owner configuration missing');
-  const db = pgGateway(dbUrl, caFile ? await readFile(caFile, 'utf8') : undefined);
-  config = { origin, csrfSecret, provider: ownerProvider({ db, auth: supabaseAuth({ url, key }), box: tokenBox(Buffer.from(tokenKey, 'hex')) }) };
+process.umask(0o077);
+const { APP_ORIGIN = 'http://localhost:3001', OWNER_DATA_FILE = 'data/casino.sqlite',
+  OWNER_ENCRYPTION_KEY, OWNER_BOOTSTRAP_SECRET, PORT = '3001', HOST = '127.0.0.1' } = process.env;
+
+const origin = new URL(APP_ORIGIN);
+if (origin.origin !== APP_ORIGIN || (origin.protocol !== 'https:' &&
+    !(origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)))) {
+  throw new Error('APP_ORIGIN must be an HTTPS origin or a loopback HTTP origin');
 }
-const app = buildApp(config);
-await app.listen({ host: '127.0.0.1', port: 3001 });
+if (!/^[a-f0-9]{64}$/i.test(OWNER_ENCRYPTION_KEY ?? '')) throw new Error('Set OWNER_ENCRYPTION_KEY to 32 random bytes in hex');
+if (OWNER_BOOTSTRAP_SECRET && OWNER_BOOTSTRAP_SECRET.length < 32) throw new Error('OWNER_BOOTSTRAP_SECRET needs at least 32 characters');
+
+const app = buildApp({
+  origin: APP_ORIGIN,
+  filename: resolve(OWNER_DATA_FILE),
+  key: Buffer.from(OWNER_ENCRYPTION_KEY, 'hex'),
+  bootstrap: OWNER_BOOTSTRAP_SECRET,
+  dist: resolve('dist'),
+});
+
+await app.listen({ host: HOST, port: Number(PORT) });
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void app.close());
