@@ -1,3 +1,9 @@
+# 2026-11-29 continuation
+
+Verified the remote feature branch head at 0b97a5b8263113a25f3db9c1f2798e1c15132cff and reviewed the November 19 preflight. The connector exposes no Auth or Data API settings reader, the runtime has no configured Supabase management access token, and the shared browser failed during initialization. The exposed schemas, JWT lifetime and TOTP mode still require Dashboard readback. No new gameplay or hosted integration test ran. No hosted changes or deployment occurred.
+
+---
+
 # Prompt 3 read-only preflight | PARTIAL, 2026-11-19 UTC
 
 The unrestricted runtime reached the project Auth health endpoint with one credential-free GET. Proxy CONNECT 200, default TLS verification passed, origin 401. Separately, the Supabase connector confirmed the development project, PostgreSQL 17.11, empty migration history and hosted catalog/default grants. Earlier connectivity failures are preserved below.
