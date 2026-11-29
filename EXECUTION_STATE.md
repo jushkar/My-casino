@@ -1,3 +1,11 @@
+# 2026-11-29 hosted owner gate remains blocked
+
+Cloned and verified feature HEAD `ca3d286164688c6c3b7438f7ceba66a63e6a4686` and confirmed accepted Prompt 2 ancestry. The shared Chrome tool failed during initialization with `the gaas-browser node_repl sandbox cannot be disabled`. No Dashboard page opened. The workspace also has no configured Supabase management access token. Hosted Data API schema exposure, JWT lifetime and TOTP configuration remain unverified. The owner can supply those three settings through a signed-in Dashboard session or a redacted readback. Hosted tests require separate approval of the proposed development migration, gateway and test identity setup in the [provider change plan](docs/evidence/prompt-03/provider-change-plan.md).
+
+Prompt 3 remains incomplete under the [final runbook](docs/transfer/v2.0/02_TEN_PROMPT_EXECUTION_RUNBOOK.md). The wallet editor and end-to-end wallet persistence are outstanding. This pass changed only this record and did not rerun gameplay or server tests. The desktop and mobile gameplay passes below still apply to the same application source. No hosted changes or public deployment occurred.
+
+---
+
 # 2026-11-29 local regression and hosted preflight
 
 Verified the local and remote feature branch at `97b469d68d9302ad3da5ef361810e3e9f03c0356`. This continuation changed only this record.
