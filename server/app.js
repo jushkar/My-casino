@@ -94,115 +94,117 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
     advanceCode.run(step);
   };
 
-  for (const [path, file, type] of [
-    ['/owner', 'owner.html', 'text/html'],
-    ['/owner/panel.js', 'owner.js', 'application/javascript'],
-    ['/owner/panel.css', 'owner.css', 'text/css'],
-  ]) {
-    app.get(path, async (_req, reply) => reply.type(type).send(await readFile(new URL(file, import.meta.url))));
-  }
-  app.get('/api/owner/session', async (req, reply) => {
-    if (!hexPattern.test(req.cookies[csrfCookie] ?? '')) {
-      req.cookies[csrfCookie] = randomBytes(32).toString('hex');
-      reply.setCookie(csrfCookie, req.cookies[csrfCookie], cookieOptions);
+  app.after(() => {
+    for (const [path, file, type] of [
+      ['/owner', 'owner.html', 'text/html'],
+      ['/owner/panel.js', 'owner.js', 'application/javascript'],
+      ['/owner/panel.css', 'owner.css', 'text/css'],
+    ]) {
+      app.get(path, async (_req, reply) => reply.type(type).send(await readFile(new URL(file, import.meta.url))));
     }
-    return { csrf: csrfToken(req), username: signedIn(req)?.username ?? null, setupAvailable: Boolean(!owner.get() && bootstrap) };
-  });
-  app.post('/api/owner/setup/start', authWrite, async req => {
-    checkBootstrap(req.body?.bootstrap);
-    const secret = newSecret();
-    return { secret, enrollment: box.seal(JSON.stringify({ secret, expires: Date.now() + 600_000, nonce: req.cookies[csrfCookie] })) };
-  });
-  app.post('/api/owner/setup/finish', authWrite, async (req, reply) => {
-    const { bootstrap: value, username, password, enrollment, code } = req.body ?? {};
-    checkBootstrap(value);
-    requireValue(isText(username, 1, 48) && /^[\w.@-]+$/.test(username) && isText(password, 12, 256)
-      && isText(enrollment, 1, 512) && typeof code === 'string' && codePattern.test(code), 400, 'Check your username, password and code.');
-    let pending;
-    try { pending = JSON.parse(box.open(enrollment)); } catch { /* Invalid enrollment. */ }
-    requireValue(pending?.expires > Date.now() && pending?.nonce === req.cookies[csrfCookie], 400, 'Setup expired. Start setup again.');
-    const step = codeStep(pending.secret, code);
-    requireValue(step !== null, 403, 'Invalid authenticator code.');
-    const hash = await hashPassword(password);
-    return transaction(db, () => {
-      checkBootstrap(value);
-      insertOwner.run(username, hash, box.seal(pending.secret), step);
-      createSession(req, reply);
-      return { ok: true };
-    });
-  });
-  app.post('/api/owner/login', authWrite, async (req, reply) => {
-    const { username, password, code } = req.body ?? {};
-    requireValue(isText(username, 1, 48) && isText(password, 1, 256) && typeof code === 'string' && codePattern.test(code), 400, 'Check your sign-in details.');
-    const actor = owner.get();
-    const computed = await hashPassword(password, actor?.password_hash.split(':')[0] ?? 'missing-owner');
-    requireValue(actor && same(actor.password_hash, computed) && same(actor.username, username), 401, 'Invalid sign-in details.');
-    return transaction(db, () => {
-      verifyCode(owner.get(), code);
-      createSession(req, reply);
-      return { ok: true };
-    });
-  });
-  app.post('/api/owner/logout', { preHandler: csrf }, async (req, reply) => {
-    deleteSession.run(sessionHash(req));
-    reply.clearCookie(sessionCookie, cookieOptions);
-    return { ok: true };
-  });
-
-  const withLabels = row => {
-    const [asset, network] = row.route.split('/');
-    return { ...row, asset, network, networkLabel: networkNames[network] };
-  };
-  app.get('/api/wallets', async () => ({
-    routes: selectWallets.all().filter(row => row.status === 'enabled' && row.identifier).map(withLabels).map(({ route, asset, network, networkLabel, identifier }) => ({ route, asset, network, networkLabel, identifier })),
-  }));
-  app.get('/api/owner/wallets', async req => {
-    requireOwner(req);
-    return { routes: selectWallets.all().map(withLabels) };
-  });
-  app.get('/api/owner/wallets/:asset/:network/history', async req => {
-    requireOwner(req);
-    const route = req.params.asset + '/' + req.params.network;
-    requireValue(lookupWallet.get(route), 404, 'Unknown network route.');
-    const before = req.query.before === undefined ? Number.MAX_SAFE_INTEGER : Number(req.query.before);
-    requireValue(Number.isSafeInteger(before) && before > 0, 400, 'Invalid history cursor.');
-    const versions = selectHistory.all(route, before);
-    const next = versions.length > 50 ? versions[49].revision : null;
-    return { versions: versions.slice(0, 50), next };
-  });
-  app.post('/api/owner/wallets/:asset/:network', {
-    preHandler: csrf,
-    config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
-  }, async req => {
-    const route = req.params.asset + '/' + req.params.network;
-    const { revision, requestId, identifier, status, fee, minimum, maximum, reason, code } = req.body ?? {};
-    return transaction(db, () => {
-      const actor = requireOwner(req);
-      const wallet = lookupWallet.get(route);
-      requireValue(wallet, 404, 'Unknown network route.');
-      requireValue(Number.isSafeInteger(revision) && revision >= 0 && typeof requestId === 'string'
-        && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId)
-        && (identifier === null || (typeof identifier === 'string' && identifierPattern.test(identifier)))
-        && (identifier !== null || (status !== 'enabled' && wallet.identifier === null))
-        && ['enabled', 'disabled', 'archived'].includes(status)
-        && [fee, minimum, maximum].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000)
-        && maximum >= minimum && typeof reason === 'string' && isText(reason.trim(), 1, 240)
-        && typeof code === 'string' && codePattern.test(code), 400, 'Check the identifier, limits, reason and authenticator code.');
-      const requestHash = digest(JSON.stringify([route, revision, identifier, status, fee, minimum, maximum, reason.trim()]));
-      const previous = lookupRequest.get(requestId);
-      if (previous) {
-        requireValue(same(previous.request_hash, requestHash), 409, 'This save ID was already used for different settings.');
-        return { revision: previous.revision, duplicate: true };
+    app.get('/api/owner/session', async (req, reply) => {
+      if (!hexPattern.test(req.cookies[csrfCookie] ?? '')) {
+        req.cookies[csrfCookie] = randomBytes(32).toString('hex');
+        reply.setCookie(csrfCookie, req.cookies[csrfCookie], cookieOptions);
       }
-      requireValue(wallet.revision === revision, 409, 'This route changed elsewhere. Reload its settings before saving.');
-      requireValue(JSON.stringify([identifier, status, fee, minimum, maximum]) !==
-        JSON.stringify([wallet.identifier, wallet.status, wallet.fee, wallet.minimum, wallet.maximum]), 400, 'Change at least one setting before saving.');
-      verifyCode(actor, code);
-      const values = [identifier, status, fee, minimum, maximum];
-      const next = revision + 1;
-      updateWallet.run(next, ...values, route);
-      addHistory.run(route, next, requestId, requestHash, actor.username, new Date().toISOString(), reason.trim(), ...values);
-      return { revision: next, duplicate: false };
+      return { csrf: csrfToken(req), username: signedIn(req)?.username ?? null, setupAvailable: Boolean(!owner.get() && bootstrap) };
+    });
+    app.post('/api/owner/setup/start', authWrite, async req => {
+      checkBootstrap(req.body?.bootstrap);
+      const secret = newSecret();
+      return { secret, enrollment: box.seal(JSON.stringify({ secret, expires: Date.now() + 600_000, nonce: req.cookies[csrfCookie] })) };
+    });
+    app.post('/api/owner/setup/finish', authWrite, async (req, reply) => {
+      const { bootstrap: value, username, password, enrollment, code } = req.body ?? {};
+      checkBootstrap(value);
+      requireValue(isText(username, 1, 48) && /^[\w.@-]+$/.test(username) && isText(password, 12, 256)
+        && isText(enrollment, 1, 512) && typeof code === 'string' && codePattern.test(code), 400, 'Check your username, password and code.');
+      let pending;
+      try { pending = JSON.parse(box.open(enrollment)); } catch { /* Invalid enrollment. */ }
+      requireValue(pending?.expires > Date.now() && pending?.nonce === req.cookies[csrfCookie], 400, 'Setup expired. Start setup again.');
+      const step = codeStep(pending.secret, code);
+      requireValue(step !== null, 403, 'Invalid authenticator code.');
+      const hash = await hashPassword(password);
+      return transaction(db, () => {
+        checkBootstrap(value);
+        insertOwner.run(username, hash, box.seal(pending.secret), step);
+        createSession(req, reply);
+        return { ok: true };
+      });
+    });
+    app.post('/api/owner/login', authWrite, async (req, reply) => {
+      const { username, password, code } = req.body ?? {};
+      requireValue(isText(username, 1, 48) && isText(password, 1, 256) && typeof code === 'string' && codePattern.test(code), 400, 'Check your sign-in details.');
+      const actor = owner.get();
+      const computed = await hashPassword(password, actor?.password_hash.split(':')[0] ?? 'missing-owner');
+      requireValue(actor && same(actor.password_hash, computed) && same(actor.username, username), 401, 'Invalid sign-in details.');
+      return transaction(db, () => {
+        verifyCode(owner.get(), code);
+        createSession(req, reply);
+        return { ok: true };
+      });
+    });
+    app.post('/api/owner/logout', { preHandler: csrf }, async (req, reply) => {
+      deleteSession.run(sessionHash(req));
+      reply.clearCookie(sessionCookie, cookieOptions);
+      return { ok: true };
+    });
+
+    const withLabels = row => {
+      const [asset, network] = row.route.split('/');
+      return { ...row, asset, network, networkLabel: networkNames[network] };
+    };
+    app.get('/api/wallets', async () => ({
+      routes: selectWallets.all().filter(row => row.status === 'enabled' && row.identifier).map(withLabels).map(({ route, asset, network, networkLabel, identifier }) => ({ route, asset, network, networkLabel, identifier })),
+    }));
+    app.get('/api/owner/wallets', async req => {
+      requireOwner(req);
+      return { routes: selectWallets.all().map(withLabels) };
+    });
+    app.get('/api/owner/wallets/:asset/:network/history', async req => {
+      requireOwner(req);
+      const route = req.params.asset + '/' + req.params.network;
+      requireValue(lookupWallet.get(route), 404, 'Unknown network route.');
+      const before = req.query.before === undefined ? Number.MAX_SAFE_INTEGER : Number(req.query.before);
+      requireValue(Number.isSafeInteger(before) && before > 0, 400, 'Invalid history cursor.');
+      const versions = selectHistory.all(route, before);
+      const next = versions.length > 50 ? versions[49].revision : null;
+      return { versions: versions.slice(0, 50), next };
+    });
+    app.post('/api/owner/wallets/:asset/:network', {
+      preHandler: csrf,
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    }, async req => {
+      const route = req.params.asset + '/' + req.params.network;
+      const { revision, requestId, identifier, status, fee, minimum, maximum, reason, code } = req.body ?? {};
+      return transaction(db, () => {
+        const actor = requireOwner(req);
+        const wallet = lookupWallet.get(route);
+        requireValue(wallet, 404, 'Unknown network route.');
+        requireValue(Number.isSafeInteger(revision) && revision >= 0 && typeof requestId === 'string'
+          && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId)
+          && (identifier === null || (typeof identifier === 'string' && identifierPattern.test(identifier)))
+          && (identifier !== null || (status !== 'enabled' && wallet.identifier === null))
+          && ['enabled', 'disabled', 'archived'].includes(status)
+          && [fee, minimum, maximum].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000)
+          && maximum >= minimum && typeof reason === 'string' && isText(reason.trim(), 1, 240)
+          && typeof code === 'string' && codePattern.test(code), 400, 'Check the identifier, limits, reason and authenticator code.');
+        const requestHash = digest(JSON.stringify([route, revision, identifier, status, fee, minimum, maximum, reason.trim()]));
+        const previous = lookupRequest.get(requestId);
+        if (previous) {
+          requireValue(same(previous.request_hash, requestHash), 409, 'This save ID was already used for different settings.');
+          return { revision: previous.revision, duplicate: true };
+        }
+        requireValue(wallet.revision === revision, 409, 'This route changed elsewhere. Reload its settings before saving.');
+        requireValue(JSON.stringify([identifier, status, fee, minimum, maximum]) !==
+          JSON.stringify([wallet.identifier, wallet.status, wallet.fee, wallet.minimum, wallet.maximum]), 400, 'Change at least one setting before saving.');
+        verifyCode(actor, code);
+        const values = [identifier, status, fee, minimum, maximum];
+        const next = revision + 1;
+        updateWallet.run(next, ...values, route);
+        addHistory.run(route, next, requestId, requestHash, actor.username, new Date().toISOString(), reason.trim(), ...values);
+        return { revision: next, duplicate: false };
+      });
     });
   });
   return app;

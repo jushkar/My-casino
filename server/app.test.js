@@ -110,4 +110,9 @@ test('setup, authorization, independent route versions, idempotency and restart'
   assert.equal((await owner.session()).username, username);
   t.mock.timers.tick(8 * 60 * 60 * 1000);
   assert.equal((await owner.get('/api/owner/wallets')).statusCode, 401);
+  await owner.session();
+  for (let count = 0; count < 5; count++) {
+    assert.equal((await owner.post(start, { bootstrap: options.bootstrap })).statusCode, 409);
+  }
+  assert.equal((await owner.post(start, { bootstrap: options.bootstrap })).statusCode, 429);
 });
