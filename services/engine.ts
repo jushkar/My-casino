@@ -284,6 +284,8 @@ export class SimulationEngine {
 
   constructor() {
     this.session = this.loadSession();
+    const pending = this.session.pendingRound;
+    if (pending) this.finishRound(pending.id, 0, 'Round left before settlement');
   }
 
   public subscribe(listener: (session: UserSession) => void) {
@@ -388,6 +390,10 @@ export class SimulationEngine {
         };
 
         const serverSeed = parsed.serverSeed || defaults.serverSeed;
+        const pending = parsed.pendingRound;
+        const pendingRound = pending && typeof pending.id === 'string' &&
+          [GameType.CRASH, GameType.MINES, GameType.BLACKJACK].includes(pending.game) &&
+          isValidStake(pending.stake) && pending.nonce === parsed.nonce ? pending : undefined;
 
         return {
           ...defaults,
@@ -397,6 +403,7 @@ export class SimulationEngine {
           rakebackBalance: typeof parsed.rakebackBalance === 'number' ? parsed.rakebackBalance : 0,
           totalPayout: typeof parsed.totalPayout === 'number' ? parsed.totalPayout : 0,
           serverSeed,
+          pendingRound,
           serverSeedHash: sha256Sync(serverSeed),
           seedHistory: Array.isArray(parsed.seedHistory) ? parsed.seedHistory : [],
           gameStats: mergedGameStats,
@@ -450,6 +457,8 @@ export class SimulationEngine {
   }
 
   public rotateSeedPair(newClientSeed?: string): { revealedServerSeed: string; newServerSeedHash: string } {
+    const pending = this.session.pendingRound;
+    if (pending) this.finishRound(pending.id, 0, 'Round left before seed rotation');
     const oldServerSeed = this.session.serverSeed;
     const oldHash = this.session.serverSeedHash;
     const oldClient = this.session.clientSeed;
@@ -519,12 +528,38 @@ export class SimulationEngine {
   }
 
   public deductStake(amount: number): boolean {
-    if (!isValidStake(amount) || amount > this.session.balance) {
+    if (this.session.pendingRound || !isValidStake(amount) || amount > this.session.balance) {
       return false;
     }
     this.session.balance = +(this.session.balance - amount).toFixed(2);
     this.saveSession(this.session);
     return true;
+  }
+
+  public reserveRound(game: GameType, amount: number): string | null {
+    if (this.session.pendingRound || !isValidStake(amount) || amount > this.session.balance) return null;
+    const id = randomHex(24);
+    this.session.pendingRound = { id, game, stake: amount, nonce: this.session.nonce };
+    this.session.balance = +(this.session.balance - amount).toFixed(2);
+    this.saveSession(this.session);
+    return id;
+  }
+
+  public extendRound(id: string, amount: number): boolean {
+    const pending = this.session.pendingRound;
+    if (!pending || pending.id !== id || !isValidStake(amount) || amount > this.session.balance) return false;
+    pending.stake = +(pending.stake + amount).toFixed(2);
+    this.session.balance = +(this.session.balance - amount).toFixed(2);
+    this.saveSession(this.session);
+    return true;
+  }
+
+  public finishRound(id: string, multiplier: number | ((stake: number) => number), outcome: string): BetResult | null {
+    const pending = this.session.pendingRound;
+    if (!pending || pending.id !== id) return null;
+    const payoutMultiplier = typeof multiplier === 'function' ? multiplier(pending.stake) : multiplier;
+    delete this.session.pendingRound;
+    return this.settleDeductedBet(pending.game, pending.stake, payoutMultiplier, outcome);
   }
 
   private resolveGameType(game: GameType | string): GameType {
@@ -582,6 +617,7 @@ export class SimulationEngine {
     gs.payout += payout;
     if (payout >= betAmount && safeMult > 0) gs.wins += 1;
 
+    const settledInput = resultInput ?? this.peekNextRandom();
     const usedNonce = this.session.nonce++;
     const record: BetResult = {
       id: randomHex(10),
@@ -595,7 +631,7 @@ export class SimulationEngine {
       nonce: usedNonce,
       clientSeed: this.session.clientSeed,
       serverSeedHash: this.session.serverSeedHash,
-      resultInput: resultInput ?? this.peekNextRandom(),
+      resultInput: settledInput,
     };
 
     const safeHistory = Array.isArray(this.session.history) ? this.session.history : [];
@@ -614,7 +650,7 @@ export class SimulationEngine {
     const resolvedGame = this.resolveGameType(game);
     const currentSession = this.session;
 
-    if (!isValidStake(amount)) {
+    if (this.session.pendingRound || !isValidStake(amount)) {
       return {
         id: 'ERR',
         gameType: resolvedGame,
@@ -622,7 +658,7 @@ export class SimulationEngine {
         payoutMultiplier: 0,
         payoutAmount: 0,
         timestamp: Date.now(),
-        outcome: 'Invalid Bet',
+        outcome: this.session.pendingRound ? 'Finish the active round first' : 'Invalid Bet',
         balanceAfter: currentSession.balance,
         nonce: currentSession.nonce,
         clientSeed: currentSession.clientSeed,

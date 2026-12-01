@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { blackjackScore as handScore, blackjackDealerHand, shuffle } from '../services/game-outcomes';
 import { blackjackReturn } from '../services/round-rules';
+import { GameType } from '../types';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck, Hand, Plus, ChevronsUp, ShieldAlert } from 'lucide-react';
@@ -27,16 +29,6 @@ const RANKS = [
   { rank: 'K', value: 10 },
 ];
 
-function handScore(hand: Card[]): number {
-  let total = hand.reduce((s, c) => s + c.value, 0);
-  let aces = hand.filter((c) => c.rank === 'A').length;
-  while (total > 21 && aces > 0) {
-    total -= 10;
-    aces--;
-  }
-  return total;
-}
-
 export const Blackjack: React.FC = () => {
   const [bet, setBet] = useState<number>(200);
   const [lockedStake, setLockedStake] = useState<number>(200);
@@ -51,20 +43,20 @@ export const Blackjack: React.FC = () => {
     { rank: '9', suit: '♣', value: 9 },
   ]);
   const [insurance, setInsurance] = useState(0);
-  const pendingStake = useRef(0);
+  const roundId = useRef<string | null>(null);
   const settleHand = (returned: number, outcome: string) => {
-    if (!pendingStake.current) return;
-    const stake = pendingStake.current;
-    pendingStake.current = 0;
-    const result = gameEngine.settleDeductedBet('Blackjack 21', stake, returned / stake, outcome);
+    if (!roundId.current) return;
+    const result = gameEngine.finishRound(roundId.current, stake => returned / stake, outcome);
+    roundId.current = null;
+    if (!result) return;
     setPayout(result.payoutAmount);
     setMessage(outcome);
     setStatus('ENDED');
   };
   useEffect(() => () => {
-    if (pendingStake.current) {
-      gameEngine.settleDeductedBet('Blackjack 21', pendingStake.current, 0, 'Hand left before settlement');
-      pendingStake.current = 0;
+    if (roundId.current) {
+      gameEngine.finishRound(roundId.current, 0, 'Hand left before settlement');
+      roundId.current = null;
     }
   }, []);
   const [message, setMessage] = useState<string>('');
@@ -78,17 +70,13 @@ export const Blackjack: React.FC = () => {
     SUITS.forEach((suit) => {
       RANKS.forEach((rk) => d.push({ ...rk, suit }));
     });
-    const floats = gameEngine.getNextFloats(52);
-    for (let i = d.length - 1; i > 0; i--) {
-      const j = Math.floor(floats[i] * (i + 1));
-      [d[i], d[j]] = [d[j], d[i]];
-    }
-    return d;
+    return shuffle(d, gameEngine.getNextFloats(52));
   };
 
   const deal = () => {
-    if (pendingStake.current || !gameEngine.deductStake(bet)) return;
-    pendingStake.current = bet;
+    const reserved = gameEngine.reserveRound(GameType.BLACKJACK, bet);
+    if (!reserved) return;
+    roundId.current = reserved;
 
     sound.card();
     const shoe = buildDeterministicShoe();
@@ -122,9 +110,8 @@ export const Blackjack: React.FC = () => {
   const buyInsurance = () => {
     if (status !== 'PLAYING' || insurance || playerHand.length !== 2 || dealerHand[0]?.rank !== 'A') return;
     const insCost = Math.floor(lockedStake / 2);
-    if (!gameEngine.deductStake(insCost)) return;
+    if (!roundId.current || !gameEngine.extendRound(roundId.current, insCost)) return;
     sound.click();
-    pendingStake.current += insCost;
     setInsurance(insCost);
   };
 
@@ -151,18 +138,14 @@ export const Blackjack: React.FC = () => {
 
   const standWithHand = (pHand: Card[], currentDeck: Card[], activeBet: number) => {
     sound.card();
-    let dHand = [...dealerHand];
-    let idx = 0;
-    while (handScore(dHand) < 17 && idx < currentDeck.length) {
-      dHand.push(currentDeck[idx]);
-      idx++;
-    }
+    const dHand = blackjackDealerHand(dealerHand, currentDeck);
     setDealerHand(dHand);
     const pScore = handScore(pHand);
     const dScore = handScore(dHand);
     const dealerNatural = dHand.length === 2 && dScore === 21;
     const returned = blackjackReturn(activeBet, insurance, pScore, dScore, dealerNatural);
-    if (returned > pendingStake.current) sound.win();
+    const stake = +(activeBet + insurance).toFixed(2);
+    if (returned > stake) sound.win();
     else if (returned === 0) sound.lose();
     const result = dealerNatural ? (insurance ? 'Dealer Blackjack — insurance paid 2:1' : 'Dealer Blackjack')
       : returned > activeBet ? 'Player won' : returned === activeBet ? 'Push' : 'Dealer won';
@@ -175,8 +158,7 @@ export const Blackjack: React.FC = () => {
       standWithHand(playerHand, deck, lockedStake);
       return;
     }
-    if (!gameEngine.deductStake(lockedStake)) return;
-    pendingStake.current += lockedStake;
+    if (!roundId.current || !gameEngine.extendRound(roundId.current, lockedStake)) return;
 
     const doubledStake = lockedStake * 2;
     setLockedStake(doubledStake);

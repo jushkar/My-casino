@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { wheelOutcome } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck } from 'lucide-react';
@@ -82,14 +83,13 @@ export const Wheel: React.FC = () => {
     setLastMult(null);
 
     const floatVal = gameEngine.getNextFloats(1)[0] ?? Math.random();
-    const idx = Math.floor(floatVal * segments.length);
+    const { index: idx, segment: seg } = wheelOutcome(floatVal, segments);
     const segAngle = 360 / segments.length;
     const targetDeg = 360 - idx * segAngle - segAngle / 2;
     const nextRot = rotation + 1440 + ((targetDeg - (rotation % 360) + 360) % 360);
 
     setRotation(nextRot);
 
-    const seg = segments[idx];
     if (gameEngine.placeBet('Fortune Wheel', bet, seg.mult).betAmount === 0) {
       setSpinning(false);
       return;

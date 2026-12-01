@@ -221,8 +221,13 @@ wallet.addEventListener('submit', run(async values => {
     attempt = { signature, id: crypto.randomUUID() };
   }
   const result = await post('/api/owner/wallets/' + route.value, { ...data, requestId: attempt.id, code: values.code });
-  await loadRoutes();
-  message.textContent = 'Saved version ' + result.revision + '.';
+  const saved = 'Saved version ' + result.revision + '.';
+  message.textContent = saved;
+  try {
+    await loadRoutes();
+  } catch {
+    message.textContent = saved + ' Reload route to refresh the settings and history.';
+  }
 }));
 
 void run(showSession)();

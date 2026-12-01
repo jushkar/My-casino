@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { diceRoll } from '../services/game-outcomes';
 import {
   gameEngine,
   sha256Sync,
@@ -62,7 +63,7 @@ export const Fairness: React.FC = () => {
   const sampleHmac = hmacSha256Sync(verifyServerSeed, `${verifyClientSeed}:${verifyNonce}:0`);
   const sampleCrash =
     sampleFloat < 0.01 ? 1.0 : Math.min(10000, Number((0.99 / (1 - sampleFloat)).toFixed(2)));
-  const sampleDice = Number((sampleFloat * 100).toFixed(2));
+  const sampleDice = diceRoll(sampleFloat);
   const sampleRoulette = Math.floor(sampleFloat * 37);
 
   return (

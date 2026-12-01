@@ -1,30 +1,8 @@
 import React, { useState } from 'react';
+import { baccaratOutcome, baccaratScore, type BaccaratCard as Card } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck } from 'lucide-react';
-
-interface Card {
-  rank: string;
-  suit: '♠' | '♥' | '♦' | '♣';
-  val: number;
-}
-
-const SUITS: ('♠' | '♥' | '♦' | '♣')[] = ['♠', '♥', '♦', '♣'];
-const RANKS = [
-  { rank: 'A', val: 1 },
-  { rank: '2', val: 2 },
-  { rank: '3', val: 3 },
-  { rank: '4', val: 4 },
-  { rank: '5', val: 5 },
-  { rank: '6', val: 6 },
-  { rank: '7', val: 7 },
-  { rank: '8', val: 8 },
-  { rank: '9', val: 9 },
-  { rank: '10', val: 0 },
-  { rank: 'J', val: 0 },
-  { rank: 'Q', val: 0 },
-  { rank: 'K', val: 0 },
-];
 
 export const Baccarat: React.FC = () => {
   const [bet, setBet] = useState<number>(200);
@@ -48,8 +26,6 @@ export const Baccarat: React.FC = () => {
     pairHit?: boolean;
   } | null>(null);
 
-  const baccScore = (cards: Card[]) => cards.reduce((s, c) => s + c.val, 0) % 10;
-
   const dealHand = () => {
     const state = gameEngine.getState();
     const sideStake = pairSideBet !== 'NONE' ? Math.floor(bet * 0.25) : 0;
@@ -60,73 +36,8 @@ export const Baccarat: React.FC = () => {
     setDealing(true);
     setLastResult(null);
 
-    const floats = gameEngine.getNextFloats(12);
-    let cursor = 0;
-    const drawCard = (): Card => {
-      const f1 = floats[cursor++] ?? 0.5;
-      const f2 = floats[cursor++] ?? 0.5;
-      const rk = RANKS[Math.floor(f1 * RANKS.length)];
-      const suit = SUITS[Math.floor(f2 * SUITS.length)];
-      return { ...rk, suit };
-    };
-
-    const p = [drawCard(), drawCard()];
-    const b = [drawCard(), drawCard()];
-
-    const playerPair = p[0].rank === p[1].rank;
-    const bankerPair = b[0].rank === b[1].rank;
-
-    let pScore = baccScore(p);
-    let bScore = baccScore(b);
-
-    // Official Macau / Las Vegas Punto Banco Third-Card Tableau
-    if (pScore < 8 && bScore < 8) {
-      let playerThirdVal: number | null = null;
-      if (pScore <= 5) {
-        const p3 = drawCard();
-        p.push(p3);
-        playerThirdVal = p3.val;
-      }
-
-      if (playerThirdVal === null) {
-        // Player stood on 6 or 7; Banker draws on 0–5
-        if (bScore <= 5) b.push(drawCard());
-      } else {
-        // Banker conditional draw based on Player's 3rd card value
-        const pt = playerThirdVal;
-        const bankerDraws =
-          bScore <= 2 ||
-          (bScore === 3 && pt !== 8) ||
-          (bScore === 4 && pt >= 2 && pt <= 7) ||
-          (bScore === 5 && pt >= 4 && pt <= 7) ||
-          (bScore === 6 && (pt === 6 || pt === 7));
-        if (bankerDraws) b.push(drawCard());
-      }
-    }
-
-    pScore = baccScore(p);
-    bScore = baccScore(b);
-
-    const winner: 'PLAYER' | 'BANKER' | 'TIE' =
-      pScore > bScore ? 'PLAYER' : bScore > pScore ? 'BANKER' : 'TIE';
-
-    let totalPayout = 0;
-    if (selection === winner) {
-      const mult = winner === 'PLAYER' ? 2.0 : winner === 'BANKER' ? 1.95 : 9.0;
-      totalPayout += bet * mult;
-    } else if (winner === 'TIE') {
-      totalPayout += bet; // Push refund on Tie for Player/Banker bets
-    }
-
-    let pairHit = false;
-    if (pairSideBet === 'PLAYER_PAIR' && playerPair) {
-      totalPayout += sideStake * 12;
-      pairHit = true;
-    } else if (pairSideBet === 'BANKER_PAIR' && bankerPair) {
-      totalPayout += sideStake * 12;
-      pairHit = true;
-    }
-
+    const { p, b, pScore, bScore, winner, totalPayout, pairHit } =
+      baccaratOutcome(gameEngine.getNextFloats(12), bet, selection, pairSideBet, sideStake);
     const round = gameEngine.placeBet('Royal Baccarat', totalWager, totalPayout / totalWager, `${winner} (${pScore}-${bScore})`);
     if (round.betAmount === 0) {
       setDealing(false);
@@ -316,7 +227,7 @@ export const Baccarat: React.FC = () => {
                 Player Hand
               </span>
               <span className="px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 font-mono font-black text-base text-white">
-                {baccScore(playerHand)}
+                {baccaratScore(playerHand)}
               </span>
             </div>
             <div className="flex gap-3">
@@ -333,7 +244,7 @@ export const Baccarat: React.FC = () => {
                 Banker Hand
               </span>
               <span className="px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/40 font-mono font-black text-base text-white">
-                {baccScore(bankerHand)}
+                {baccaratScore(bankerHand)}
               </span>
             </div>
             <div className="flex gap-3">

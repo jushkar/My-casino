@@ -62,11 +62,27 @@ test('setup, authorization, independent route versions, idempotency and restart'
   const totp = new TOTP({ secret: Secret.fromBase32(secret) });
   const username = 'demo-owner';
   const password = randomBytes(24).toString('hex');
-  const created = await owner.post('/api/owner/setup/finish', {
-    username, password, bootstrap: options.bootstrap, enrollment, code: totp.generate(),
-  });
+  const setupPayload = { username, password, bootstrap: options.bootstrap, enrollment, code: totp.generate() };
+  const acceptableCodes = [-30_000, 0, 30_000].map(offset => totp.generate({ timestamp: Date.now() + offset }));
+  const invalidCode = ['000000', '000001', '000002', '000003'].find(code => !acceptableCodes.includes(code));
+  assert.equal((await owner.post('/api/owner/setup/finish', { ...setupPayload, code: invalidCode })).statusCode, 403);
+  assert.equal((await owner.post('/api/owner/setup/finish', setupPayload, { origin: 'https://invalid.test' })).statusCode, 403);
+  const created = await owner.post('/api/owner/setup/finish', setupPayload);
   assert.equal(created.statusCode, 200);
   assert.ok(created.headers['set-cookie'].includes('HttpOnly; Secure; SameSite=Strict'));
+  assert.match(created.headers['set-cookie'], /^__Host-casino-owner=.*; Max-Age=28800; Path=\//);
+  const securityDb = new DatabaseSync(options.filename, { readOnly: true });
+  try {
+    const stored = securityDb.prepare('SELECT password_hash, totp_secret FROM owner').get();
+    assert.match(stored.password_hash, /^v2:[a-f0-9]{32}:[a-f0-9]{128}$/);
+    assert.ok(!stored.password_hash.includes(password));
+    assert.notEqual(stored.totp_secret, secret);
+    assert.equal(secretBox(options.key).open(stored.totp_secret), secret);
+    const session = securityDb.prepare('SELECT token_hash FROM sessions').get();
+    assert.equal(session.token_hash, digest(owner.cookies['__Host-casino-owner']));
+  } finally {
+    securityDb.close();
+  }
   await owner.session();
   assert.equal((await owner.post(start, { bootstrap: options.bootstrap })).statusCode, 409);
   await visitor.session();
@@ -164,7 +180,11 @@ test('setup, authorization, independent route versions, idempotency and restart'
   assert.equal(versions[3].demoWithdrawal, 1);
   assert.ok(versions.slice(0, -1).every(item => item.actor === username && item.reason && item.changed_at));
 
-  await owner.post('/api/owner/logout', {});
+  const liveCookie = { ...owner.cookies };
+  assert.equal((await owner.post('/api/owner/logout', {}, { origin: 'https://invalid.test' })).statusCode, 403);
+  assert.equal((await owner.post('/api/owner/logout', {}, { 'x-csrf-token': '0'.repeat(64) })).statusCode, 403);
+  assert.equal((await owner.post('/api/owner/logout', {})).statusCode, 200);
+  assert.equal((await client(() => app, liveCookie).get(path + 'USDT/bsc/history')).statusCode, 401);
   assert.equal((await owner.get(path + 'USDT/bsc/history')).statusCode, 401);
   await owner.session();
   const signIn = { username, password, code: totp.generate() };
@@ -190,6 +210,15 @@ test('setup, authorization, independent route versions, idempotency and restart'
     assert.equal((await owner.post(start, { bootstrap: options.bootstrap })).statusCode, 409);
   }
   assert.equal((await owner.post(start, { bootstrap: options.bootstrap })).statusCode, 429);
+  // The preceding minute has elapsed. Verify the sign-in limiter itself.
+  const wrongPassword = randomBytes(24).toString('hex');
+  const wrongSignIn = { username, password: wrongPassword, code: totp.generate() };
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const denied = await owner.post('/api/owner/login', wrongSignIn);
+    assert.equal(denied.statusCode, 401);
+    assert.equal(denied.json().error, 'Invalid sign-in details.');
+  }
+  assert.equal((await owner.post('/api/owner/login', wrongSignIn)).statusCode, 429);
 });
 
 test('migration preserves legacy identifiers, actions and owner login', async t => {

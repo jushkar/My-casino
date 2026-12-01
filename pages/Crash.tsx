@@ -51,6 +51,7 @@ export default function Crash() {
   const isCashOutProcessing = useRef<boolean>(false);
   const isGameRunning = useRef<boolean>(false);
   const hasCashedOutRef = useRef<boolean>(false);
+  const roundId = useRef<string | null>(null);
   const activeStakeRef = useRef<number>(500);
   const mounted = useRef<boolean>(true);
 
@@ -79,8 +80,9 @@ export default function Crash() {
       if (requestRef.current) cancelAnimationFrame(requestRef.current);
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
       if (autoTimerRef.current) clearTimeout(autoTimerRef.current);
-      if (isGameRunning.current && !hasCashedOutRef.current) {
-        engine.settleDeductedBet(GameType.CRASH, activeStakeRef.current, 0, 'Round left before cashout');
+      if (roundId.current) {
+        engine.finishRound(roundId.current, 0, 'Round left before cashout');
+        roundId.current = null;
       }
       isGameRunning.current = false;
     };
@@ -144,7 +146,8 @@ export default function Crash() {
     if (engine.getSession().balance < betAmount) {
       engine.refillCredits(Math.max(25000, betAmount * 4));
     }
-    if (!engine.deductStake(betAmount)) {
+    const reserved = engine.reserveRound(GameType.CRASH, betAmount);
+    if (!reserved) {
       setAutoActive(false);
       return;
     }
@@ -160,6 +163,7 @@ export default function Crash() {
     }
 
     audio.playBet();
+    roundId.current = reserved;
     activeStakeRef.current = betAmount;
 
     const r = engine.peekNextRandom();
@@ -233,14 +237,10 @@ export default function Crash() {
       setHistory((prev) => [finalMult, ...prev].slice(0, 10));
     }
 
-    if (!hasCashedOutRef.current) {
+    if (roundId.current) {
       audio.playLoss();
-      engine.settleDeductedBet(
-        GameType.CRASH,
-        activeStakeRef.current,
-        0,
-        `Aviator Flew Away @ ${finalMult.toFixed(2)}x`
-      );
+      engine.finishRound(roundId.current, 0, `Aviator Flew Away @ ${finalMult.toFixed(2)}x`);
+      roundId.current = null;
     }
 
     if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
@@ -259,19 +259,15 @@ export default function Crash() {
     const elapsed = Math.max(0, (performance.now() - startTimeRef.current) / 1000);
     const current = frameMultiplier ?? Math.exp(roundSpeed.current * elapsed);
     const finalMult = crashCashout(current, crashPointRef.current, targetMult);
-    if (finalMult === null) return;
+    if (finalMult === null || roundId.current === null) return;
     lastActionTimeRef.current = now;
 
     isCashOutProcessing.current = true;
     hasCashedOutRef.current = true;
 
     audio.playWin();
-    engine.settleDeductedBet(
-      GameType.CRASH,
-      activeStakeRef.current,
-      finalMult,
-      `Aviator Cashed Out @ ${finalMult.toFixed(2)}x`
-    );
+    engine.finishRound(roundId.current, finalMult, `Aviator Cashed Out @ ${finalMult.toFixed(2)}x`);
+    roundId.current = null;
 
     if (mounted.current) {
       setCashedMultiplier(finalMult);

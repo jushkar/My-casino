@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { GameType } from '../types';
+import { mineMultiplier, minesBoard } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { RefreshCw, ShieldCheck, Sparkles, Eye, Zap, CheckSquare } from 'lucide-react';
 import { sound } from '../services/sound';
@@ -59,49 +61,22 @@ export const Mines: React.FC = () => {
   const [currentMultiplier, setCurrentMultiplier] = useState<number>(1);
   const [mode, setMode] = useState<'MANUAL' | 'AUTO'>('MANUAL');
   const [autoPattern, setAutoPattern] = useState<number[]>([6, 8, 12, 16, 18]);
-  const pendingStake = useRef(0);
+  const roundId = useRef<string | null>(null);
   const settleManualRound = (multiplier: number, outcome: string) => {
-    if (!pendingStake.current) return;
-    const stake = pendingStake.current;
-    pendingStake.current = 0;
-    gameEngine.settleDeductedBet('Gold Mines', stake, multiplier, outcome);
+    if (!roundId.current) return;
+    gameEngine.finishRound(roundId.current, multiplier, outcome);
+    roundId.current = null;
   };
   useEffect(() => () => settleManualRound(0, 'Round left before cashout'), []);
 
 
-  const getMultiplier = (m: number, r: number) => {
-    if (r === 0) return 1.0;
-    let prob = 1;
-    for (let i = 0; i < r; i++) {
-      prob *= (25 - m - i) / (25 - i);
-    }
-    return Math.max(1.01, Number((0.99 / prob).toFixed(2)));
-  };
-
-  /**
-   * Deterministic Provably Fair Fisher-Yates 5x5 Board Permutation
-   * Uses 25 HMAC-SHA256 floats from the current session seed pair & nonce
-   */
-  const generateDeterministicBoard = (): boolean[] => {
-    const floats = gameEngine.getNextFloats(25);
-    const indices = Array.from({ length: 25 }, (_, i) => i);
-    for (let i = 24; i > 0; i--) {
-      const j = Math.floor(floats[i] * (i + 1));
-      [indices[i], indices[j]] = [indices[j], indices[i]];
-    }
-    const grid = Array(25).fill(false);
-    for (let m = 0; m < mineCount; m++) {
-      grid[indices[m]] = true;
-    }
-    return grid;
-  };
-
   const startGame = () => {
-    if (pendingStake.current || !gameEngine.deductStake(bet)) return;
-    pendingStake.current = bet;
+    const reserved = gameEngine.reserveRound(GameType.MINES, bet);
+    if (!reserved) return;
+    roundId.current = reserved;
 
     sound.click();
-    const newMines = generateDeterministicBoard();
+    const newMines = minesBoard(mineCount, gameEngine.getNextFloats(25));
     setLockedStake(bet);
     setMines(newMines);
     setRevealed(Array(25).fill(false));
@@ -140,11 +115,12 @@ export const Mines: React.FC = () => {
   const runAutoRound = () => {
     const validPattern = autoPattern.slice(0, 25 - mineCount);
     if (validPattern.length === 0) return;
-    if (!gameEngine.deductStake(bet)) return;
+    const reserved = gameEngine.reserveRound(GameType.MINES, bet);
+    if (!reserved) return;
 
     sound.click();
     setLockedStake(bet);
-    const newMines = generateDeterministicBoard();
+    const newMines = minesBoard(mineCount, gameEngine.getNextFloats(25));
     const newRevealed = Array(25).fill(false);
     let hitBomb: number | null = null;
 
@@ -163,14 +139,14 @@ export const Mines: React.FC = () => {
       sound.lose();
       setExplodedIdx(hitBomb);
       setGameState('EXPLODED');
-      gameEngine.settleDeductedBet('Gold Mines', bet, 0, `Auto Hit Mine at Tile #${hitBomb + 1}`);
+      gameEngine.finishRound(reserved, 0, `Auto Hit Mine at Tile #${hitBomb + 1}`);
     } else {
-      const mult = getMultiplier(mineCount, validPattern.length);
+      const mult = mineMultiplier(mineCount, validPattern.length);
       setCurrentMultiplier(mult);
       sound.win();
       setExplodedIdx(null);
       setGameState('WON');
-      gameEngine.settleDeductedBet('Gold Mines', bet, mult, `Auto Cleared ${validPattern.length} Gems (${mult}×)`);
+      gameEngine.finishRound(reserved, mult, `Auto Cleared ${validPattern.length} Gems (${mult}×)`);
     }
   };
 
@@ -193,7 +169,7 @@ export const Mines: React.FC = () => {
     } else {
       const count = newRevealed.filter(Boolean).length;
       sound.gem(count);
-      const nextMult = getMultiplier(mineCount, count);
+      const nextMult = mineMultiplier(mineCount, count);
       setCurrentMultiplier(nextMult);
 
       if (count === 25 - mineCount) {
@@ -224,17 +200,17 @@ export const Mines: React.FC = () => {
   };
 
   const revealedCount = revealed.filter(Boolean).length;
-  const nextMultiplier = getMultiplier(mineCount, revealedCount + 1);
+  const nextMultiplier = mineMultiplier(mineCount, revealedCount + 1);
   const activeBet = gameState === 'PLAYING' ? lockedStake : bet;
   const currentPayout = Number((activeBet * currentMultiplier).toFixed(2));
-  const autoTargetMult = getMultiplier(mineCount, Math.min(autoPattern.length, 25 - mineCount));
+  const autoTargetMult = mineMultiplier(mineCount, Math.min(autoPattern.length, 25 - mineCount));
 
   const stepPreview = Array.from({ length: Math.min(6, 25 - mineCount) }, (_, i) => {
     const stepNum = Math.max(1, revealedCount) + i;
     if (stepNum > 25 - mineCount) return null;
     return {
       gems: stepNum,
-      mult: getMultiplier(mineCount, stepNum),
+      mult: mineMultiplier(mineCount, stepNum),
     };
   }).filter(Boolean) as { gems: number; mult: number }[];
 
@@ -341,7 +317,7 @@ export const Mines: React.FC = () => {
               >
                 {[1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 24].map((n) => (
                   <option key={n} value={n}>
-                    {n} {n === 1 ? 'Mine' : 'Mines'} — ({getMultiplier(n, 1)}× First Hit)
+                    {n} {n === 1 ? 'Mine' : 'Mines'} — ({mineMultiplier(n, 1)}× First Hit)
                   </option>
                 ))}
               </select>

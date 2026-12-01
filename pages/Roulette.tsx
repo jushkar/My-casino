@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
+import { RED_NUMBERS, rouletteReturn } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { RotateCcw, Trash2, ShieldCheck, Compass } from 'lucide-react';
 
-const RED_NUMBERS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 const WHEEL_ORDER = [
   0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14,
   31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
@@ -126,23 +126,7 @@ export const Roulette: React.FC = () => {
     setWheelAngle(nextAngle);
     setBallAngle((prev) => prev - 2160);
 
-    let totalReturn = 0;
-    (Object.entries(bets) as [string, number][]).forEach(([spot, amount]) => {
-      if (spot === `N_${result}`) totalReturn += amount * 36;
-      else if (spot === 'RED' && result !== 0 && RED_NUMBERS.has(result)) totalReturn += amount * 2;
-      else if (spot === 'BLACK' && result !== 0 && !RED_NUMBERS.has(result)) totalReturn += amount * 2;
-      else if (spot === 'EVEN' && result !== 0 && result % 2 === 0) totalReturn += amount * 2;
-      else if (spot === 'ODD' && result !== 0 && result % 2 === 1) totalReturn += amount * 2;
-      else if (spot === '1_18' && result >= 1 && result <= 18) totalReturn += amount * 2;
-      else if (spot === '19_36' && result >= 19 && result <= 36) totalReturn += amount * 2;
-      else if (spot === 'DOZ_1' && result >= 1 && result <= 12) totalReturn += amount * 3;
-      else if (spot === 'DOZ_2' && result >= 13 && result <= 24) totalReturn += amount * 3;
-      else if (spot === 'DOZ_3' && result >= 25 && result <= 36) totalReturn += amount * 3;
-      else if (spot === 'COL_1' && result !== 0 && result % 3 === 1) totalReturn += amount * 3;
-      else if (spot === 'COL_2' && result !== 0 && result % 3 === 2) totalReturn += amount * 3;
-      else if (spot === 'COL_3' && result !== 0 && result % 3 === 0) totalReturn += amount * 3;
-    });
-
+    const totalReturn = rouletteReturn(bets, result);
     const effectiveMultiplier = totalBet > 0 ? totalReturn / totalBet : 0;
     gameEngine.placeBet('European Roulette', totalBet, effectiveMultiplier);
 

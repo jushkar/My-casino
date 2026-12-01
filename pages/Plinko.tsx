@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { plinkoOutcome } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck, Sparkles } from 'lucide-react';
@@ -49,7 +50,8 @@ export const Plinko: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ballsRef = useRef<Ball[]>([]);
   const pegFlashRef = useRef<Record<string, number>>({});
-  const reqIdRef = useRef<number>(0);
+  const reqIdRef = useRef<number | null>(null);
+  const requestDrawRef = useRef<(() => void) | null>(null);
 
   const currentMultipliers = MULTIPLIERS[rows][risk];
 
@@ -57,14 +59,7 @@ export const Plinko: React.FC = () => {
     const state = gameEngine.getState();
     if (bet <= 0 || bet > state.balance) return;
 
-    const floats = gameEngine.getNextFloats(rows);
-    const path: number[] = [];
-    for (let i = 0; i < rows; i++) {
-      path.push(floats[i] >= 0.5 ? 1 : 0);
-    }
-
-    const slotIndex = path.reduce((sum, step) => sum + step, 0);
-    const multiplier = currentMultipliers[slotIndex];
+    const { path, slotIndex, multiplier } = plinkoOutcome(gameEngine.getNextFloats(rows), currentMultipliers);
     if (gameEngine.placeBet('Plinko', bet, multiplier).betAmount === 0) return;
     sound.click();
     const newBall: Ball = {
@@ -82,6 +77,7 @@ export const Plinko: React.FC = () => {
 
     ballsRef.current.push(newBall);
     setInFlight(ballsRef.current.length);
+    requestDrawRef.current?.();
   };
 
   useEffect(() => {
@@ -102,7 +98,9 @@ export const Plinko: React.FC = () => {
     const colSpacing = Math.min(38, (LOGICAL_WIDTH - 80) / maxCols);
 
     const render = (now: number) => {
+      reqIdRef.current = null;
       const count = ballsRef.current.length;
+      let needsFrame = count > 0;
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
@@ -120,6 +118,7 @@ export const Plinko: React.FC = () => {
           const flash = pegFlashRef.current[key] || 0;
 
           if (flash > 0) {
+            needsFrame = true;
             ctx.beginPath();
             ctx.arc(x, y, 8, 0, Math.PI * 2);
             ctx.fillStyle = `rgba(245, 158, 11, ${flash * 0.45})`;
@@ -188,12 +187,18 @@ export const Plinko: React.FC = () => {
       ballsRef.current = ballsRef.current.filter((b) => !b.done);
       if (ballsRef.current.length !== count) setInFlight(ballsRef.current.length);
       ctx.restore();
-      reqIdRef.current = requestAnimationFrame(render);
+      if (needsFrame) requestDraw();
     };
 
-    reqIdRef.current = requestAnimationFrame(render);
+    const requestDraw = () => {
+      if (reqIdRef.current === null) reqIdRef.current = requestAnimationFrame(render);
+    };
+    requestDrawRef.current = requestDraw;
+    requestDraw();
     return () => {
-      cancelAnimationFrame(reqIdRef.current);
+      requestDrawRef.current = null;
+      if (reqIdRef.current !== null) cancelAnimationFrame(reqIdRef.current);
+      reqIdRef.current = null;
       if (activeSlotTimer.current) clearTimeout(activeSlotTimer.current);
     };
   }, [rows]);

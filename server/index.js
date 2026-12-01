@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { buildApp } from './app.js';
+import { databasePath } from './storage-path.js';
 
 if (process.platform !== 'win32') process.umask(0o077);
 const { APP_ORIGIN = 'http://localhost:3001', OWNER_DATA_FILE = 'data/casino.sqlite',
@@ -26,7 +27,7 @@ try {
 
 const app = buildApp({
   origin: APP_ORIGIN,
-  filename: resolve(OWNER_DATA_FILE),
+  filename: databasePath(OWNER_DATA_FILE),
   key: Buffer.from(OWNER_ENCRYPTION_KEY, 'hex'),
   bootstrap: OWNER_BOOTSTRAP_SECRET,
   dist,

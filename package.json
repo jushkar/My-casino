@@ -13,7 +13,8 @@
     "start": "node --env-file-if-exists=.env server/index.js",
     "setup:local": "node scripts/setup-local.js",
     "test:games": "node --experimental-transform-types --test \"tests/gameplay/*.test.mjs\"",
-    "test:delivery": "node --test \"tests/delivery/*.test.mjs\""
+    "test:delivery": "node --test \"tests/delivery/*.test.mjs\"",
+    "prebuild": "node --env-file-if-exists=.env scripts/check-storage.js"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

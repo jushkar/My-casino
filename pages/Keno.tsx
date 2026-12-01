@@ -1,20 +1,8 @@
 import React, { useState } from 'react';
+import { KENO_TABLE, kenoOutcome } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck, Shuffle, Trash2 } from 'lucide-react';
-
-const PAYOUTS: Record<number, number[]> = {
-  1: [0, 3.8],
-  2: [0, 1.7, 5.2],
-  3: [0, 1.0, 2.8, 25],
-  4: [0, 0.5, 2.2, 8.0, 60],
-  5: [0, 0.5, 1.4, 4.0, 18, 120],
-  6: [0, 0, 1.1, 2.5, 9.0, 50, 250],
-  7: [0, 0, 1.0, 2.0, 5.0, 22, 100, 400],
-  8: [0, 0, 0.5, 1.6, 3.5, 12, 50, 200, 600],
-  9: [0, 0, 0.5, 1.2, 2.5, 8, 30, 120, 400, 800],
-  10: [0, 0, 0, 1.1, 2.0, 5, 18, 75, 250, 500, 1000],
-};
 
 export const Keno: React.FC = () => {
   const [bet, setBet] = useState<number>(100);
@@ -52,16 +40,7 @@ export const Keno: React.FC = () => {
     sound.click();
     setDrawing(true);
 
-    const floats = gameEngine.getNextFloats(40);
-    const pool = Array.from({ length: 40 }, (_, i) => i + 1);
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(floats[i] * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    const resultNumbers = pool.slice(0, 10);
-
-    const hits = selected.filter(n => resultNumbers.includes(n)).length;
-    const mult = PAYOUTS[selected.length][hits] ?? 0;
+    const { resultNumbers, mult } = kenoOutcome(selected, gameEngine.getNextFloats(40));
     if (gameEngine.placeBet('Keno 40', bet, mult).betAmount === 0) {
       setDrawing(false);
       return;
@@ -75,7 +54,7 @@ export const Keno: React.FC = () => {
     }, 450);
   };
 
-  const currentPaytable = PAYOUTS[selected.length] || [];
+  const currentPaytable = KENO_TABLE[selected.length] || [];
   const hitsCount = selected.filter((n) => drawn.includes(n)).length;
 
   return (

@@ -85,6 +85,13 @@ export interface BazarMarketResult {
   status: 'LIVE' | 'DECLARED';
 }
 
+export interface PendingRound {
+  id: string;
+  game: GameType;
+  stake: number;
+  nonce: number;
+}
+
 export interface UserSession {
   id: string;
   username: string;
@@ -106,6 +113,7 @@ export interface UserSession {
   clientSeed: string;
   serverSeed: string;
   serverSeedHash: string;
+  pendingRound?: PendingRound;
   seedHistory: SeedHistoryItem[];
   nonce: number;
   settings: AdminSettings;

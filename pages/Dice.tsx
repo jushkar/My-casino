@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { diceOutcome } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck, ArrowLeftRight } from 'lucide-react';
@@ -33,8 +34,7 @@ export const Dice: React.FC = () => {
     setRolling(true);
 
     const floatVal = gameEngine.getNextFloats(1)[0] ?? Math.random();
-    const result = Math.floor(floatVal * 10000) / 100;
-    const won = rollOver ? result >= target : result < target;
+    const { result, won } = diceOutcome(floatVal, target, rollOver);
     const round = gameEngine.placeBet('Classic Dice', bet, won ? multiplier : 0);
     if (round.betAmount === 0) {
       setRolling(false);
