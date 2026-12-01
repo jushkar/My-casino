@@ -162,14 +162,6 @@ function randomHex(len = 32): string {
   return out;
 }
 
-export function generateUTR(): string {
-  let utr = '4';
-  for (let i = 0; i < 11; i++) {
-    utr += Math.floor(Math.random() * 10).toString();
-  }
-  return utr;
-}
-
 export const LIVE_BAZAR_MARKETS: BazarMarketResult[] = [
   {
     id: 'kalyan',
@@ -349,13 +341,13 @@ export class SimulationEngine {
       history: [],
       transactions: [
         {
-          id: 'UPI_WELCOME',
-          type: 'DEPOSIT',
+          id: 'DEMO_WELCOME',
+          type: 'BONUS',
           amount: DAILY_ALLOWANCE,
           timestamp: Date.now(),
           status: 'COMPLETED',
           method: 'Welcome Bonus Credit',
-          utr: generateUTR(),
+          utr: 'DEMO_' + randomHex(12),
         },
       ],
       gameStats,
@@ -521,7 +513,7 @@ export class SimulationEngine {
     );
   }
 
-  private logTransaction(type: Transaction['type'], amount: number, method: string, utr?: string) {
+  private logTransaction(type: Transaction['type'], amount: number, method: string) {
     const tx: Transaction = {
       id: 'TX_' + Math.random().toString(36).substring(2, 9).toUpperCase(),
       type,
@@ -529,7 +521,7 @@ export class SimulationEngine {
       timestamp: Date.now(),
       status: 'COMPLETED',
       method,
-      utr: utr || generateUTR(),
+      utr: 'DEMO_' + randomHex(12),
     };
     this.session.transactions = [tx, ...this.session.transactions].slice(0, 100);
     this.saveSession(this.session);
@@ -733,40 +725,10 @@ export class SimulationEngine {
     this.resetBalance();
   }
 
-  public deposit(amount: number, method = 'UPI Instant (GPay / PhonePe)', utr?: string): string {
-    if (amount <= 0 || isNaN(amount)) return '';
-    const refUtr = utr || generateUTR();
+  public refillCredits(amount: number) {
+    if (!Number.isFinite(amount) || amount <= 0) return;
     this.session.balance = +(this.session.balance + amount).toFixed(2);
-    this.logTransaction('DEPOSIT', amount, method, refUtr);
-    return refUtr;
-  }
-
-  public reloadBalance(amount = 25000): string {
-    return this.deposit(amount, 'Instant Wallet Top-Up');
-  }
-
-  public withdraw(amount: number, method = 'IMPS / UPI Instant Payout'): { ok: boolean; utr: string } {
-    if (amount <= 0 || isNaN(amount) || amount > this.session.balance) return { ok: false, utr: '' };
-    const refUtr = generateUTR();
-    this.session.balance = +(this.session.balance - amount).toFixed(2);
-    this.logTransaction('WITHDRAW', amount, method, refUtr);
-    return { ok: true, utr: refUtr };
-  }
-
-  public transferToVault(amount: number): boolean {
-    if (amount <= 0 || isNaN(amount) || amount > this.session.balance) return false;
-    this.session.balance = +(this.session.balance - amount).toFixed(2);
-    this.session.vaultBalance = +(this.session.vaultBalance + amount).toFixed(2);
-    this.logTransaction('VAULT_DEPOSIT', amount, 'Vault Deposit');
-    return true;
-  }
-
-  public withdrawFromVault(amount: number): boolean {
-    if (amount <= 0 || isNaN(amount) || amount > this.session.vaultBalance) return false;
-    this.session.vaultBalance = +(this.session.vaultBalance - amount).toFixed(2);
-    this.session.balance = +(this.session.balance + amount).toFixed(2);
-    this.logTransaction('VAULT_WITHDRAW', amount, 'Vault Withdrawal');
-    return true;
+    this.logTransaction('BAILOUT', amount, 'Demo Balance Refill');
   }
 
   public updateBalance(a: number) {

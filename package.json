@@ -8,9 +8,10 @@
     "build": "tsc && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "server:local": "node server/index.js",
-    "test:server": "node --test server/*.test.js",
-    "start": "node server/index.js"
+    "server:local": "npm start",
+    "test:server": "node --test \"server/*.test.js\"",
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "setup:local": "node scripts/setup-local.js"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

@@ -138,7 +138,7 @@ export default function Crash() {
 
     if (betAmount <= 0) return;
     if (engine.getSession().balance < betAmount) {
-      engine.reloadBalance(Math.max(25000, betAmount * 4));
+      engine.refillCredits(Math.max(25000, betAmount * 4));
     }
     if (!engine.deductStake(betAmount)) {
       setAutoActive(false);

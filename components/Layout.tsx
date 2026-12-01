@@ -16,7 +16,6 @@ import {
   Sparkles,
   Layers,
   BarChart2,
-  Receipt,
   ShieldCheck,
   Volume2,
   VolumeX,
@@ -41,7 +40,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/keno': 'Keno 40',
   '/dice': 'Classic Dice',
   '/statistics': 'Statistics & P&L',
-  '/transactions': 'Transactions & Receipts',
   '/fairness': 'Provably Fair Verifier',
 };
 
@@ -139,7 +137,6 @@ const Sidebar = memo(
 
     const platformLinks = [
       { to: '/statistics', label: 'Statistics & P&L', icon: BarChart2 },
-      { to: '/transactions', label: 'Transactions', icon: Receipt },
       { to: '/fairness', label: 'Provably Fair', icon: ShieldCheck },
     ];
 
@@ -377,7 +374,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             </span>
             <span className="bg-[#f59e0b] hover:bg-[#fbbf24] text-[#070b14] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-extrabold flex items-center gap-1.5">
               <Wallet className="w-3.5 h-3.5 shrink-0" />
-              <span>Wallet</span>
+              <span>Credits</span>
             </span>
           </button>
         </div>
@@ -504,7 +501,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               className="flex flex-col items-center justify-center py-1 text-[10px] font-bold text-[#10b981]"
             >
               <Wallet className="w-4 h-4 mb-0.5" />
-              <span>Wallet</span>
+              <span>Credits</span>
             </button>
             <button
               type="button"

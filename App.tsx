@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { HashRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { HashRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import Lobby from './pages/Lobby';
 import Crash from './pages/Crash';
@@ -12,7 +12,6 @@ import { Fairness } from './pages/Fairness';
 import { Wheel } from './pages/Wheel';
 import { Baccarat } from './pages/Baccarat';
 import { Keno } from './pages/Keno';
-import { Transactions } from './pages/Transactions';
 import { Statistics } from './pages/Statistics';
 import { engine } from './services/engine';
 
@@ -95,7 +94,7 @@ const App: React.FC = () => {
           <Route path="/wheel" element={<Layout><Wheel /></Layout>} />
           <Route path="/baccarat" element={<Layout><Baccarat /></Layout>} />
           <Route path="/keno" element={<Layout><Keno /></Layout>} />
-          <Route path="/transactions" element={<Layout><Transactions /></Layout>} />
+          <Route path="/transactions" element={<Navigate to="/statistics" replace />} />
           <Route path="/statistics" element={<Layout><Statistics /></Layout>} />
           <Route path="*" element={<Lobby />} />
         </Routes>

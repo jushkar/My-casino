@@ -184,7 +184,6 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
         requireValue(Number.isSafeInteger(revision) && revision >= 0 && typeof requestId === 'string'
           && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId)
           && (identifier === null || (typeof identifier === 'string' && identifierPattern.test(identifier)))
-          && (identifier !== null || (status !== 'enabled' && wallet.identifier === null))
           && ['enabled', 'disabled', 'archived'].includes(status)
           && [fee, minimum, maximum].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000)
           && maximum >= minimum && typeof reason === 'string' && isText(reason.trim(), 1, 240)
@@ -196,6 +195,8 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
           return { revision: previous.revision, duplicate: true };
         }
         requireValue(wallet.revision === revision, 409, 'This route changed elsewhere. Reload its settings before saving.');
+        requireValue(identifier !== null || (status !== 'enabled' && wallet.identifier === null),
+          400, 'Keep the existing demo identifier or enter a replacement. Enabled routes require an identifier.');
         requireValue(JSON.stringify([identifier, status, fee, minimum, maximum]) !==
           JSON.stringify([wallet.identifier, wallet.status, wallet.fee, wallet.minimum, wallet.maximum]), 400, 'Change at least one setting before saving.');
         verifyCode(actor, code);

@@ -61,6 +61,9 @@ test('setup, authorization, independent route versions, idempotency and restart'
   assert.equal((await owner.post(start, { bootstrap: options.bootstrap })).statusCode, 409);
   await visitor.session();
   assert.equal((await visitor.get('/api/owner/wallets')).statusCode, 401);
+  assert.deepEqual((await owner.get('/api/owner/wallets')).json().routes.map(row => row.route), [
+    'BTC/bitcoin', 'ETH/ethereum', 'USDT/ethereum', 'USDT/bsc', 'BNB/bsc', 'SOL/solana', 'GRAM/ton',
+  ]);
 
   const edit = (identifier, revision = 0) => ({
     identifier, revision, status: 'enabled', fee: 2, minimum: 10, maximum: 50,
@@ -91,6 +94,15 @@ test('setup, authorization, independent route versions, idempotency and restart'
   assert.deepEqual((await visitor.get('/api/wallets')).json().routes.map(row => row.identifier), ['DEMO_ETH']);
   t.mock.timers.tick(30_000);
   assert.equal((await owner.post(bsc, edit('DEMO_BSC_REPLACED', 3))).statusCode, 200);
+
+  // A retry of a fees-only edit can arrive after an identifier was added to that route.
+  const btc = path + 'BTC/bitcoin';
+  t.mock.timers.tick(30_000);
+  const feeEdit = { ...edit(null), status: 'disabled' };
+  assert.equal((await owner.post(btc, feeEdit)).statusCode, 200);
+  t.mock.timers.tick(30_000);
+  assert.equal((await owner.post(btc, { ...edit('DEMO_BTC', 1), status: 'disabled' })).statusCode, 200);
+  assert.deepEqual((await owner.post(btc, feeEdit)).json(), { revision: 1, duplicate: true });
 
   await app.close();
   app = buildApp(options);

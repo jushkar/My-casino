@@ -8,7 +8,7 @@ const LIVE_PLAYERS = [
   { user: 'Aarav_Delhi', game: 'Gold Mines', wager: 10000, mult: 3.12, won: true },
   { user: 'Karan_Hyderabad', game: 'Gold Mines', wager: 15000, mult: 5.0, won: true },
   { user: 'Kabir_Pune', game: 'Plinko 1000x', wager: 2000, mult: 29.0, won: true },
-  { user: 'Aditya_Jaipur', game: 'Andar Bahar', wager: 8000, mult: 2.0, won: true },
+  { user: 'Aditya_Jaipur', game: 'Punto Baccarat', wager: 8000, mult: 2.0, won: true },
   { user: 'Rohit_Indore', game: 'European Roulette', wager: 4000, mult: 36.0, won: true },
 ];
 
@@ -55,7 +55,7 @@ export const Leaderboard: React.FC = () => {
               tab === 'LIVE_TICKER' ? 'bg-[#f59e0b] text-[#070b14]' : 'text-[#94a3b8] hover:text-white'
             }`}
           >
-            All Live Bets
+            Example Bets
           </button>
           <button
             onClick={() => setTab('MY_BETS')}

@@ -130,15 +130,15 @@ export default function Lobby() {
   const [session, setSession] = useState(engine.getSession());
   const [filter, setFilter] = useState<'ALL' | 'ORIGINALS' | 'INDIAN' | 'TABLE' | 'JACKPOT'>('ALL');
   const [search, setSearch] = useState('');
-  const [topupNotice, setTopupNotice] = useState<string | null>(null);
-  const topupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [creditNotice, setCreditNotice] = useState<string | null>(null);
+  const creditNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const unsub = engine.subscribe((s) => setSession(s));
 
     return () => {
       unsub();
-      if (topupTimerRef.current) clearTimeout(topupTimerRef.current);
+      if (creditNoticeTimer.current) clearTimeout(creditNoticeTimer.current);
     };
   }, []);
 
@@ -156,9 +156,9 @@ export default function Lobby() {
   });
 
   const showNotice = (msg: string) => {
-    if (topupTimerRef.current) clearTimeout(topupTimerRef.current);
-    setTopupNotice(msg);
-    topupTimerRef.current = setTimeout(() => setTopupNotice(null), 4000);
+    if (creditNoticeTimer.current) clearTimeout(creditNoticeTimer.current);
+    setCreditNotice(msg);
+    creditNoticeTimer.current = setTimeout(() => setCreditNotice(null), 4000);
   };
 
   return (
@@ -234,9 +234,9 @@ export default function Lobby() {
 
             </div>
 
-            {topupNotice && (
+            {creditNotice && (
               <div className="mt-3 px-3.5 py-2 rounded-xl bg-[#10b981]/15 border border-[#10b981]/40 text-xs font-mono font-bold text-[#10b981] relative z-10 w-fit">
-                {topupNotice}
+                {creditNotice}
               </div>
             )}
           </div>
@@ -296,7 +296,7 @@ export default function Lobby() {
                   const claimed = engine.claimRakeback();
                   if (claimed > 0) {
                     audio.playWin();
-                    showNotice(`Claimed ${formatINR(claimed)} VIP Rakeback to Wallet!`);
+                    showNotice(`Claimed ${formatINR(claimed)} virtual credits in rakeback.`);
                   }
                 }}
                 disabled={session.rakebackBalance <= 0}
@@ -440,20 +440,7 @@ export default function Lobby() {
         </section>
 
         {/* Platform Feature Callout Strip */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Link
-            to="/transactions"
-            className="bg-[#0d1322] border border-white/10 hover:border-[#f59e0b]/50 p-5 rounded-2xl flex items-start gap-3.5 transition-colors"
-          >
-            <BarChart2 className="w-5 h-5 text-[#f59e0b] shrink-0 mt-0.5" />
-            <div>
-              <h3 className="text-sm font-bold text-white">Virtual credit history</h3>
-              <p className="text-xs text-[#94a3b8] mt-1 leading-relaxed">
-                View local virtual play information. No payments are available.
-              </p>
-            </div>
-          </Link>
-
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Link
             to="/fairness"
             className="bg-[#0d1322] border border-white/10 hover:border-[#f59e0b]/50 p-5 rounded-2xl flex items-start gap-3.5 transition-colors"
@@ -483,8 +470,8 @@ export default function Lobby() {
 
         {/* Live Bets & VIP Leaderboard */}
         <Leaderboard />
+        <DemoWallets />
       </div>
-      <DemoWallets />
     </Layout>
   );
 }
