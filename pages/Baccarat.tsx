@@ -70,47 +70,70 @@ export const Baccarat: React.FC = () => {
       return { ...rk, suit };
     };
 
-    setTimeout(() => {
-      const p = [drawCard(), drawCard()];
-      const b = [drawCard(), drawCard()];
+    const p = [drawCard(), drawCard()];
+    const b = [drawCard(), drawCard()];
 
-      const playerPair = p[0].rank === p[1].rank;
-      const bankerPair = b[0].rank === b[1].rank;
+    const playerPair = p[0].rank === p[1].rank;
+    const bankerPair = b[0].rank === b[1].rank;
 
-      let pScore = baccScore(p);
-      let bScore = baccScore(b);
+    let pScore = baccScore(p);
+    let bScore = baccScore(b);
 
-      // Official Macau / Las Vegas Punto Banco Third-Card Tableau
-      if (pScore < 8 && bScore < 8) {
-        let playerThirdVal: number | null = null;
-        if (pScore <= 5) {
-          const p3 = drawCard();
-          p.push(p3);
-          playerThirdVal = p3.val;
-        }
-
-        if (playerThirdVal === null) {
-          // Player stood on 6 or 7; Banker draws on 0–5
-          if (bScore <= 5) b.push(drawCard());
-        } else {
-          // Banker conditional draw based on Player's 3rd card value
-          const pt = playerThirdVal;
-          const bankerDraws =
-            bScore <= 2 ||
-            (bScore === 3 && pt !== 8) ||
-            (bScore === 4 && pt >= 2 && pt <= 7) ||
-            (bScore === 5 && pt >= 4 && pt <= 7) ||
-            (bScore === 6 && (pt === 6 || pt === 7));
-          if (bankerDraws) b.push(drawCard());
-        }
+    // Official Macau / Las Vegas Punto Banco Third-Card Tableau
+    if (pScore < 8 && bScore < 8) {
+      let playerThirdVal: number | null = null;
+      if (pScore <= 5) {
+        const p3 = drawCard();
+        p.push(p3);
+        playerThirdVal = p3.val;
       }
 
-      pScore = baccScore(p);
-      bScore = baccScore(b);
+      if (playerThirdVal === null) {
+        // Player stood on 6 or 7; Banker draws on 0–5
+        if (bScore <= 5) b.push(drawCard());
+      } else {
+        // Banker conditional draw based on Player's 3rd card value
+        const pt = playerThirdVal;
+        const bankerDraws =
+          bScore <= 2 ||
+          (bScore === 3 && pt !== 8) ||
+          (bScore === 4 && pt >= 2 && pt <= 7) ||
+          (bScore === 5 && pt >= 4 && pt <= 7) ||
+          (bScore === 6 && (pt === 6 || pt === 7));
+        if (bankerDraws) b.push(drawCard());
+      }
+    }
 
-      const winner: 'PLAYER' | 'BANKER' | 'TIE' =
-        pScore > bScore ? 'PLAYER' : bScore > pScore ? 'BANKER' : 'TIE';
+    pScore = baccScore(p);
+    bScore = baccScore(b);
 
+    const winner: 'PLAYER' | 'BANKER' | 'TIE' =
+      pScore > bScore ? 'PLAYER' : bScore > pScore ? 'BANKER' : 'TIE';
+
+    let totalPayout = 0;
+    if (selection === winner) {
+      const mult = winner === 'PLAYER' ? 2.0 : winner === 'BANKER' ? 1.95 : 9.0;
+      totalPayout += bet * mult;
+    } else if (winner === 'TIE') {
+      totalPayout += bet; // Push refund on Tie for Player/Banker bets
+    }
+
+    let pairHit = false;
+    if (pairSideBet === 'PLAYER_PAIR' && playerPair) {
+      totalPayout += sideStake * 12;
+      pairHit = true;
+    } else if (pairSideBet === 'BANKER_PAIR' && bankerPair) {
+      totalPayout += sideStake * 12;
+      pairHit = true;
+    }
+
+    const round = gameEngine.placeBet('Royal Baccarat', totalWager, totalPayout / totalWager, `${winner} (${pScore}-${bScore})`);
+    if (round.betAmount === 0) {
+      setDealing(false);
+      return;
+    }
+
+    setTimeout(() => {
       setPlayerHand(p);
       setBankerHand(b);
       setRoadHistory((prev) => [
@@ -118,32 +141,12 @@ export const Baccarat: React.FC = () => {
         winner === 'PLAYER' ? 'P' : winner === 'BANKER' ? 'B' : 'T',
       ]);
 
-      let totalPayout = 0;
-      if (selection === winner) {
-        const mult = winner === 'PLAYER' ? 2.0 : winner === 'BANKER' ? 1.95 : 9.0;
-        totalPayout += Math.floor(bet * mult);
-      } else if (winner === 'TIE') {
-        totalPayout += bet; // Push refund on Tie for Player/Banker bets
-      }
-
-      let pairHit = false;
-      if (pairSideBet === 'PLAYER_PAIR' && playerPair) {
-        totalPayout += sideStake * 12;
-        pairHit = true;
-      } else if (pairSideBet === 'BANKER_PAIR' && bankerPair) {
-        totalPayout += sideStake * 12;
-        pairHit = true;
-      }
-
-      const effectiveMult = Number((totalPayout / totalWager).toFixed(2));
-      gameEngine.placeBet('Royal Baccarat', totalWager, effectiveMult, `${winner} (${pScore}-${bScore})`);
-
       if (totalPayout > totalWager) sound.win();
       else if (totalPayout === 0) sound.lose();
 
       setLastResult({
         winner,
-        payout: totalPayout,
+        payout: round.payoutAmount,
         pairHit,
       });
       setDealing(false);

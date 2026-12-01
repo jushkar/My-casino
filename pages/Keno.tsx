@@ -60,13 +60,15 @@ export const Keno: React.FC = () => {
     }
     const resultNumbers = pool.slice(0, 10);
 
+    const hits = selected.filter(n => resultNumbers.includes(n)).length;
+    const mult = PAYOUTS[selected.length][hits] ?? 0;
+    if (gameEngine.placeBet('Keno 40', bet, mult).betAmount === 0) {
+      setDrawing(false);
+      return;
+    }
+
     setTimeout(() => {
       setDrawn(resultNumbers);
-      const hits = selected.filter((n) => resultNumbers.includes(n)).length;
-      const multTable = PAYOUTS[selected.length] || [0];
-      const mult = multTable[hits] ?? 0;
-
-      gameEngine.placeBet('Keno 40', bet, mult);
       if (mult >= 1) sound.win();
       else sound.lose();
       setDrawing(false);

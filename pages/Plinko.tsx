@@ -25,13 +25,12 @@ interface Ball {
   id: number;
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   path: number[];
   currentRow: number;
   targetX: number;
-  bet: number;
-  multipliers: number[];
+  slotIndex: number;
+  multiplier: number;
+  startsAt: number;
   done: boolean;
 }
 
@@ -43,6 +42,8 @@ export const Plinko: React.FC = () => {
   const [risk, setRisk] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('HIGH');
   const [rows, setRows] = useState<8 | 12 | 16>(16);
   const [recentHits, setRecentHits] = useState<{ mult: number; id: number }[]>([]);
+  const [inFlight, setInFlight] = useState(0);
+  const activeSlotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -52,11 +53,9 @@ export const Plinko: React.FC = () => {
 
   const currentMultipliers = MULTIPLIERS[rows][risk];
 
-  const dropBall = () => {
+  const dropBall = (delay = 0) => {
     const state = gameEngine.getState();
     if (bet <= 0 || bet > state.balance) return;
-
-    sound.click();
 
     const floats = gameEngine.getNextFloats(rows);
     const path: number[] = [];
@@ -64,21 +63,25 @@ export const Plinko: React.FC = () => {
       path.push(floats[i] >= 0.5 ? 1 : 0);
     }
 
+    const slotIndex = path.reduce((sum, step) => sum + step, 0);
+    const multiplier = currentMultipliers[slotIndex];
+    if (gameEngine.placeBet('Plinko', bet, multiplier).betAmount === 0) return;
+    sound.click();
     const newBall: Ball = {
       id: Date.now() + Math.random(),
       x: LOGICAL_WIDTH / 2,
       y: 26,
-      vx: 0,
-      vy: 0,
       path,
       currentRow: 0,
       targetX: LOGICAL_WIDTH / 2,
-      bet,
-      multipliers: [...currentMultipliers],
+      slotIndex,
+      multiplier,
+      startsAt: performance.now() + delay,
       done: false,
     };
 
     ballsRef.current.push(newBall);
+    setInFlight(ballsRef.current.length);
   };
 
   useEffect(() => {
@@ -98,7 +101,8 @@ export const Plinko: React.FC = () => {
     const maxCols = rows + 2;
     const colSpacing = Math.min(38, (LOGICAL_WIDTH - 80) / maxCols);
 
-    const render = () => {
+    const render = (now: number) => {
+      const count = ballsRef.current.length;
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
@@ -132,7 +136,7 @@ export const Plinko: React.FC = () => {
 
       // Update and Draw Balls
       ballsRef.current.forEach((b) => {
-        if (b.done) return;
+        if (b.done || b.startsAt > now) return;
 
         const targetRowY = topPadding + b.currentRow * rowSpacing;
         b.y += 4.8;
@@ -156,15 +160,14 @@ export const Plinko: React.FC = () => {
 
         if (b.currentRow >= rows && b.y >= LOGICAL_HEIGHT - 16) {
           b.done = true;
-          const slotIndex = b.path.reduce((acc, v) => acc + v, 0);
-          const mult = b.multipliers[slotIndex] ?? 1;
+          const { slotIndex, multiplier: mult } = b;
           if (mult >= 2) sound.win();
           else sound.tick();
 
           setActiveSlot(slotIndex);
-          setTimeout(() => setActiveSlot(null), 260);
+          if (activeSlotTimer.current) clearTimeout(activeSlotTimer.current);
+          activeSlotTimer.current = setTimeout(() => setActiveSlot(null), 260);
           setRecentHits((prev) => [{ mult, id: b.id }, ...prev.slice(0, 5)]);
-          gameEngine.placeBet('Plinko', b.bet, mult);
         }
 
         // Draw glowing ball
@@ -183,13 +186,17 @@ export const Plinko: React.FC = () => {
       });
 
       ballsRef.current = ballsRef.current.filter((b) => !b.done);
+      if (ballsRef.current.length !== count) setInFlight(ballsRef.current.length);
       ctx.restore();
       reqIdRef.current = requestAnimationFrame(render);
     };
 
     reqIdRef.current = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(reqIdRef.current);
-  }, [rows, risk]);
+    return () => {
+      cancelAnimationFrame(reqIdRef.current);
+      if (activeSlotTimer.current) clearTimeout(activeSlotTimer.current);
+    };
+  }, [rows]);
 
   const getSlotColor = (idx: number, total: number) => {
     const dist = Math.abs(idx - (total - 1) / 2) / ((total - 1) / 2);
@@ -252,6 +259,7 @@ export const Plinko: React.FC = () => {
             {(['LOW', 'MEDIUM', 'HIGH'] as const).map((r) => (
               <button
                 key={r}
+                disabled={inFlight > 0}
                 onClick={() => setRisk(r)}
                 className={`py-2 text-xs font-bold rounded-lg transition-all ${
                   risk === r
@@ -272,7 +280,8 @@ export const Plinko: React.FC = () => {
             {([8, 12, 16] as const).map((r) => (
               <button
                 key={r}
-                onClick={() => setRows(r)}
+                disabled={inFlight > 0}
+                onClick={() => { setActiveSlot(null); setRows(r); }}
                 className={`py-2 text-xs font-mono font-bold rounded-lg transition-all ${
                   rows === r
                     ? 'bg-[#22304a] text-white shadow'
@@ -288,7 +297,7 @@ export const Plinko: React.FC = () => {
         {/* Primary CTA Button (Top on mobile via order-first, natural bottom on desktop via lg:order-none) */}
         <div className="order-first lg:order-none space-y-2 mt-1">
           <button
-            onClick={dropBall}
+            onClick={() => dropBall()}
             className="w-full py-4 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-slate-950 font-black uppercase tracking-wider rounded-xl transition-all shadow-[0_8px_25px_rgba(16,185,129,0.3)] active:scale-[0.99] text-sm"
           >
             Drop Ball (credits {bet.toLocaleString('en-IN')})
@@ -296,7 +305,7 @@ export const Plinko: React.FC = () => {
           <button
             onClick={() => {
               for (let i = 0; i < 5; i++) {
-                setTimeout(() => dropBall(), i * 110);
+                dropBall(i * 110);
               }
             }}
             className="w-full py-2.5 bg-[#151f30] hover:bg-[#1e2b42] text-amber-400 font-bold text-xs uppercase tracking-wider rounded-xl border border-amber-500/25 transition-colors flex items-center justify-center gap-1.5"

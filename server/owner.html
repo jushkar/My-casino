@@ -11,6 +11,7 @@
   <main>
     <header><a href="/">My Casino</a><button id="logout" hidden>Sign out</button></header>
     <h1 id="title">Owner panel</h1>
+    <p id="activity" role="status" hidden>Loading…</p>
     <p id="message" role="status" aria-live="polite"></p>
     <form id="login" class="auth" hidden>
       <label>Username<input name="username" autocomplete="username" required maxlength="48"></label>
@@ -34,9 +35,19 @@
       <p>Manage the nonpayable demo identifiers shown to visitors.</p>
       <label for="route">Network route</label>
       <select id="route"></select>
-      <form id="wallet">
+      <p><button id="refresh" type="button">Reload route</button></p>
+      <form id="wallet" hidden>
+        <p>Identifiers begin with <code>DEMO_</code> and use uppercase letters, digits, underscores or hyphens.</p>
         <label>Demo identifier<input name="identifier" placeholder="DEMO_EXAMPLE" pattern="DEMO_[A-Z0-9][A-Z0-9_\-]{0,63}" maxlength="69" autocapitalize="characters" spellcheck="false"></label>
         <label for="visibility">Visibility<select id="visibility" name="status"><option value="enabled">Enabled</option><option value="disabled">Disabled</option><option value="archived">Archived</option></select></label>
+        <fieldset>
+          <legend>Demo route flags</legend>
+          <div class="flags">
+            <label><input name="demoDeposit" type="checkbox"> Demo deposit enabled</label>
+            <label><input name="demoWithdrawal" type="checkbox"> Demo withdrawal enabled</label>
+          </div>
+          <p>Public deposit and withdrawal controls stay disabled.</p>
+        </fieldset>
         <fieldset>
           <legend>Demo fees and limits in whole virtual credits</legend>
           <div class="limits">
@@ -44,10 +55,20 @@
             <label>Minimum<input name="minimum" type="number" inputmode="numeric" required min="0" max="1000000000"></label>
             <label>Maximum<input name="maximum" type="number" inputmode="numeric" required min="0" max="1000000000"></label>
           </div>
+          <label>Sample amount <input id="sample" type="number" inputmode="numeric" min="0" max="1000000000"></label>
+          <p id="fee-preview">Enter a sample amount to preview the flat demo fee.</p>
         </fieldset>
+        <section class="review" aria-labelledby="review-title">
+          <h2 id="review-title">Review change</h2>
+          <p id="review-route"></p>
+          <dl>
+            <div><dt>Current identifier</dt><dd id="review-old"></dd><dd id="review-old-status"></dd></div>
+            <div><dt>Proposed identifier</dt><dd id="review-new"></dd><dd id="review-new-status"></dd></div>
+          </dl>
+        </section>
         <label>Reason for change<input name="reason" required maxlength="240"></label>
         <label>Fresh authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
-        <div class="actions"><button>Save settings</button><button id="refresh" type="button">Reload route</button></div>
+        <button>Save settings</button>
       </form>
       <section aria-labelledby="history-title">
         <h2 id="history-title">Version history</h2>

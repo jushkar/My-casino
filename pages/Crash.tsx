@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { crashCashout, isValidStake } from '../services/round-rules';
 import { Layout } from '../components/Layout';
 import { engine, formatINR } from '../services/engine';
 import { audio } from '../services/audio';
@@ -37,6 +38,7 @@ export default function Crash() {
 
   const autoStateRef = useRef({ active: false, count: 0, remaining: 0 });
   const cashOutConfigRef = useRef({ enabled: false, target: 2.0 });
+  const roundSpeed = useRef(0.075);
   const multiplierRef = useRef<number>(1.0);
   const crashPointRef = useRef<number>(1.0);
   const startTimeRef = useRef<number>(0);
@@ -77,8 +79,10 @@ export default function Crash() {
       if (requestRef.current) cancelAnimationFrame(requestRef.current);
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
       if (autoTimerRef.current) clearTimeout(autoTimerRef.current);
+      if (isGameRunning.current && !hasCashedOutRef.current) {
+        engine.settleDeductedBet(GameType.CRASH, activeStakeRef.current, 0, 'Round left before cashout');
+      }
       isGameRunning.current = false;
-      setAutoActive(false);
     };
   }, []);
 
@@ -136,7 +140,7 @@ export default function Crash() {
     if (now - lastActionTimeRef.current < 200) return;
     if (!mounted.current || isGameRunning.current) return;
 
-    if (betAmount <= 0) return;
+    if (!isValidStake(betAmount)) return;
     if (engine.getSession().balance < betAmount) {
       engine.refillCredits(Math.max(25000, betAmount * 4));
     }
@@ -170,6 +174,7 @@ export default function Crash() {
     setSimPlayers(bots);
 
     multiplierRef.current = 1.0;
+    roundSpeed.current = engine.getSession().settings.instantBet ? 0.16 : 0.075;
     startTimeRef.current = performance.now();
     isCashOutProcessing.current = false;
     hasCashedOutRef.current = false;
@@ -185,23 +190,14 @@ export default function Crash() {
   const animate = (time: number) => {
     if (!isGameRunning.current || !mounted.current) return;
 
-    const speedFactor = engine.getSession().settings.instantBet ? 0.16 : 0.075;
     const elapsed = Math.max(0, (time - startTimeRef.current) / 1000);
-    const currentMult = Math.pow(Math.E, speedFactor * elapsed);
+    const currentMult = Math.exp(roundSpeed.current * elapsed);
 
     multiplierRef.current = currentMult;
 
     const { enabled: autoCashEnabled, target: autoCashTarget } = cashOutConfigRef.current;
 
-    if (
-      !hasCashedOutRef.current &&
-      autoCashEnabled &&
-      autoCashTarget >= 1.01 &&
-      currentMult >= autoCashTarget &&
-      autoCashTarget <= crashPointRef.current
-    ) {
-      executeCashOut(autoCashTarget);
-    }
+    if (autoCashEnabled) executeCashOut(autoCashTarget, currentMult);
 
     setSimPlayers((prev) => {
       let changed = false;
@@ -255,14 +251,16 @@ export default function Crash() {
     }, 1100);
   };
 
-  const executeCashOut = (targetMult?: number) => {
+  const executeCashOut = (targetMult?: number, frameMultiplier?: number) => {
     const now = Date.now();
     if (!targetMult && now - lastActionTimeRef.current < 200) return;
     if (!isGameRunning.current || isCashOutProcessing.current || hasCashedOutRef.current) return;
 
+    const elapsed = Math.max(0, (performance.now() - startTimeRef.current) / 1000);
+    const current = frameMultiplier ?? Math.exp(roundSpeed.current * elapsed);
+    const finalMult = crashCashout(current, crashPointRef.current, targetMult);
+    if (finalMult === null) return;
     lastActionTimeRef.current = now;
-    const rawMult = targetMult ?? multiplierRef.current;
-    const finalMult = Math.min(crashPointRef.current, Math.max(1.01, +rawMult.toFixed(2)));
 
     isCashOutProcessing.current = true;
     hasCashedOutRef.current = true;

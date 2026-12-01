@@ -1,24 +1,22 @@
 # My Casino execution state
 
-## 2026-12-01 · Local source delivery
+## 2026-12-01 · SQLite demo candidate for manual acceptance
 
-The active implementation on `codex/sqlite-owner` uses React/Vite, Fastify, and persistent SQLite. This pass started from the verified remote HEAD `6232db38c49b8daf360f1235ceadb28f92e1340e`. The earlier Supabase and hosted preview records describe historical work. The prior execution log remains in Git history at that baseline.
+Verified the upstream lineage, MIT notice, and writable `jushkar/My-casino` branch `codex/sqlite-owner`. The fetched HEAD was `7fdd434e2994d755cac9bb23bdb9b79330672808`. Reviewed the final blueprint, execution runbook, and acceptance gates in [docs/transfer/v2.0](docs/transfer/v2.0). The current decisions are React/Vite, Fastify, local SQLite, and a single owner. This is a local source delivery.
 
-- The lobby links to all nine virtual-credit games. The placeholder Transactions page was removed, and old bookmarks go to the actual statistics and round history. The demo credit refill and game mechanics remain available.
-- `/owner` supports single-use local bootstrap, password and authenticator sign-in, session expiry, origin and CSRF checks, throttling, and fresh authenticator codes for wallet changes. SQLite stores the seven independent routes, versions, and owner sessions. Disabled and archived identifiers remain private. Duplicate request IDs replay their original successful result after later route edits.
-- `npm run setup:local` creates a Git-ignored `.env` with two independent random secrets. `npm start` loads that file and serves both pages at `http://localhost:3001`. [README](README.md)
-- The source contains a dependency lockfile, SQLite migration, and placeholder configuration. The local owner is created by the recipient.
+| Step | Result | Implementation and evidence |
+| --- | --- | --- |
+| 1 · Source and build | PASS | Verified branch ancestry and MIT notice, kept the dependency lock and local setup. Clean install, typecheck, and production build passed. The setup helper created private, distinct secrets and preserved an existing environment file. |
+| 2 · Lobby and games | PASS for automated scope | `App.tsx`, `pages/`, and `server/app.js` expose the nine approved games and reject unsupported direct routes. Fixed Crash cashout boundaries, Plinko repeated-drop settlement and row changes, Blackjack insurance, Roulette repeat rotation and rounded payouts, Baccarat payout rounding, invalid sub-cent stakes, and settlement after navigating from one-action games. Open Crash, Mines and Blackjack wagers record a loss when leaving their in-app page before settlement. Removed the legacy play setting that could skew outcomes. |
+| 3 · Owner access | PASS | `server/auth.js` and `server/app.js` enforce single-use setup, stronger versioned scrypt with legacy upgrade, TOTP replay prevention, logout, origin plus CSRF checks, throttling, 30-minute idle expiry and eight-hour absolute expiry. Tests exercise the local HTTP and HTTPS cookie configurations, negative authorization and expiration. The shipped database starts without an owner. |
+| 4 · Wallet data | PASS | Migration `002-wallet-policy.sql` preserves the seven route IDs and prior history, adds the two demo flags and an action on every version. Tests reopen a legacy database and preserve owner access, identifiers and history. Pre-upgrade sessions without recent trustworthy activity expire conservatively. |
+| 5 · Wallet API and audit | PASS | `server/app.js` validates nonpayable identifiers, limits, and flag types. Revision checks, idempotency, MFA consumption, current-value updates and immutable audit writes run in a SQLite transaction. Automated tests cover distinct USDT values across reopen, disabled and archived visibility, rejected unauthorized/stale writes, the same request twice, separate DB connections attempting the same revision, history immutability, and rollback when audit insertion fails. |
+| 6 · Owner wallet UI | PASS for implementation and API contract | `server/owner.html`, `owner.js`, and `owner.css` connect selection, identifier changes, visibility, flags, fee and limits to the API. They show a sample fee, old and new identifiers by route, confirmation and history with actor, time, action and reason. Manual interaction and layout verification remain pending. |
+| 7 · Visitor wallet | PASS for automated scope | `components/DemoWallets.tsx` consumes the read-only route list and displays disabled Deposit and Withdraw controls in the built bundle. The delivery test checks both controls, absence of funding routes, and absence of local credential canaries in served assets. |
+| 8 · Regression | PASS for automated scope | Temporary-database server suite, nine-game shared-engine settlement and stake tests, focused Crash and Blackjack rule tests, and compiled route/asset checks passed. See commands below. |
+| 9 · Defensive review | PASS for local handoff | Reviewed bound SQL, validation, DOM text rendering, cookies, origin/CSRF, rate limiting, session/MFA lifecycle, and transactional writes. Vite and React Router were upgraded after the initial audit reported two High and two Moderate findings. Final audit reports zero known advisories. No known unresolved High/Critical defect in the reviewed local scope. |
 
-## Checks
+## Checks and remaining acceptance
 
-| Check | Result |
-| --- | --- |
-| Clean `npm ci` from an extracted source tree | Passed on Linux with Node.js 24.22.1 and npm 11.9.0 |
-| `npm run typecheck` | Passed |
-| `npm run build` | Passed |
-| `npm run test:server` | Passed. The suite covers setup, sign-in, authorization, origin and CSRF, MFA replay, throttling, exact route inventory, visibility, stale and duplicate edits, SQLite reopen and session expiry |
-| `npm run setup:local` followed by a second invocation | Passed. Confirmed distinct secrets, documented defaults, restricted file mode on Linux, and preservation of the existing file |
-| Fastify injection against the production build | Passed for the lobby, `/owner`, first-owner availability and both initial USDT demo routes |
-| Manual acceptance | Pending on the recipient's laptop. No browser QA, live preview, or deployment ran for this delivery |
-
-The active automated server suite uses temporary SQLite files. Earlier browser and PostgreSQL tests remain historical.
+- **PASS** on Linux, Node.js 24.22.1 and npm 11.9.0, from an extracted tracked source tree. Ran `npm ci`, `npm run typecheck`, `npm run build`, `npm run test:server` (3), `npm run test:games` (4), `npm run test:delivery` (1), `npm audit`, `npm run setup:local` twice with a preservation check, and `node --check server/owner.js`. The game suite emits Node's experimental type-transform notice. The backend suite and delivery suite use temporary SQLite files and Fastify injection without a listener. Early test failures involving Node type imports and an overbroad visitor fixture assertion were corrected and the suites passed.
+- **NOT RUN** browser, visual, device, Windows/macOS, or hosting checks. The game tests exercise the shared ledger and focused rules rather than rendering the games. Manual acceptance should cover the full owner workflow and restart, all nine games and repeat rounds, direct navigation, and desktop/narrow layouts. Browser play state is local to a play tab and the demo is intended for one active play tab at a time. [Local setup and backup](README.md)

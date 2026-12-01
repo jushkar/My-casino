@@ -26,7 +26,11 @@ export function DemoWallets() {
   return (
     <section aria-label="Demo wallet identifiers" className="rounded-2xl border border-white/10 bg-[#111b2d] p-4 sm:p-6">
       <h2 className="text-lg font-bold text-white">Demo wallet identifiers</h2>
-      <p className="mt-1 text-sm text-slate-300">These labels are for the demo and cannot receive funds.</p>
+      <p className="mt-1 text-sm text-slate-300">Virtual credits only. Demo identifiers cannot receive funds.</p>
+      <div className="mt-3 flex flex-wrap gap-2" aria-label="Funding unavailable in this demo">
+        <button type="button" disabled className="rounded-lg border border-white/15 px-3 py-2 text-slate-400">Deposit disabled</button>
+        <button type="button" disabled className="rounded-lg border border-white/15 px-3 py-2 text-slate-400">Withdraw disabled</button>
+      </div>
       {failed ? <p role="status" className="mt-3 text-sm text-slate-300">Demo identifiers are temporarily unavailable.</p>
         : !routes ? <p role="status" className="mt-3 text-sm text-slate-300">Loading demo identifiers…</p>
         : !routes.length ? <p className="mt-3 text-sm text-slate-300">No demo routes are enabled yet.</p>

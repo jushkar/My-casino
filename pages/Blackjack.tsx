@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { blackjackReturn } from '../services/round-rules';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck, Hand, Plus, ChevronsUp, ShieldAlert } from 'lucide-react';
@@ -49,7 +50,23 @@ export const Blackjack: React.FC = () => {
     { rank: '10', suit: '♥', value: 10 },
     { rank: '9', suit: '♣', value: 9 },
   ]);
-  const [insuranceTaken, setInsuranceTaken] = useState<boolean>(false);
+  const [insurance, setInsurance] = useState(0);
+  const pendingStake = useRef(0);
+  const settleHand = (returned: number, outcome: string) => {
+    if (!pendingStake.current) return;
+    const stake = pendingStake.current;
+    pendingStake.current = 0;
+    const result = gameEngine.settleDeductedBet('Blackjack 21', stake, returned / stake, outcome);
+    setPayout(result.payoutAmount);
+    setMessage(outcome);
+    setStatus('ENDED');
+  };
+  useEffect(() => () => {
+    if (pendingStake.current) {
+      gameEngine.settleDeductedBet('Blackjack 21', pendingStake.current, 0, 'Hand left before settlement');
+      pendingStake.current = 0;
+    }
+  }, []);
   const [message, setMessage] = useState<string>('');
   const [payout, setPayout] = useState<number>(0);
 
@@ -70,7 +87,8 @@ export const Blackjack: React.FC = () => {
   };
 
   const deal = () => {
-    if (!gameEngine.deductStake(bet)) return;
+    if (pendingStake.current || !gameEngine.deductStake(bet)) return;
+    pendingStake.current = bet;
 
     sound.card();
     const shoe = buildDeterministicShoe();
@@ -79,7 +97,7 @@ export const Blackjack: React.FC = () => {
     const rest = shoe.slice(4);
 
     setLockedStake(bet);
-    setInsuranceTaken(false);
+    setInsurance(0);
     setPlayerHand(p);
     setDealerHand(d);
     setDeck(rest);
@@ -90,16 +108,11 @@ export const Blackjack: React.FC = () => {
     const dTotal = handScore(d);
 
     if (pTotal === 21) {
-      setStatus('ENDED');
       if (dTotal === 21) {
-        gameEngine.settleDeductedBet('Blackjack 21', bet, 1.0, 'Push — Both Blackjack (21)');
-        setMessage('Push — Both Blackjack (21)');
-        setPayout(bet);
+        settleHand(bet, 'Push — both Blackjack');
       } else {
         sound.win();
-        gameEngine.settleDeductedBet('Blackjack 21', bet, 2.5, 'Natural Blackjack (3:2)');
-        setMessage('Natural Blackjack! Pays 3:2 (2.5×)');
-        setPayout(Math.floor(bet * 2.5));
+        settleHand(bet * 2.5, 'Natural Blackjack — pays 3:2');
       }
     } else {
       setStatus('PLAYING');
@@ -107,15 +120,20 @@ export const Blackjack: React.FC = () => {
   };
 
   const buyInsurance = () => {
-    if (status !== 'PLAYING' || insuranceTaken || dealerHand[0]?.rank !== 'A') return;
+    if (status !== 'PLAYING' || insurance || playerHand.length !== 2 || dealerHand[0]?.rank !== 'A') return;
     const insCost = Math.floor(lockedStake / 2);
     if (!gameEngine.deductStake(insCost)) return;
     sound.click();
-    setInsuranceTaken(true);
+    pendingStake.current += insCost;
+    setInsurance(insCost);
   };
 
   const hit = () => {
     if (status !== 'PLAYING' || deck.length === 0) return;
+    if (dealerHand.length === 2 && handScore(dealerHand) === 21) {
+      standWithHand(playerHand, deck, lockedStake);
+      return;
+    }
     sound.card();
     const nextCard = deck[0];
     const nextHand = [...playerHand, nextCard];
@@ -125,9 +143,7 @@ export const Blackjack: React.FC = () => {
     const score = handScore(nextHand);
     if (score > 21) {
       sound.lose();
-      setStatus('ENDED');
-      setMessage(`Bust! Hand Total ${score}`);
-      gameEngine.settleDeductedBet('Blackjack 21', lockedStake, 0, `Player Bust (${score})`);
+      settleHand(0, `Player bust (${score})`);
     } else if (score === 21) {
       standWithHand(nextHand, deck.slice(1), lockedStake);
     }
@@ -142,46 +158,25 @@ export const Blackjack: React.FC = () => {
       idx++;
     }
     setDealerHand(dHand);
-    setStatus('ENDED');
-
     const pScore = handScore(pHand);
     const dScore = handScore(dHand);
-    const dealerHasNaturalBJ = dHand.length === 2 && dScore === 21;
-
-    if (insuranceTaken && dealerHasNaturalBJ) {
-      // Insurance 2:1 pays back full original stake
-      sound.win();
-      setPayout(activeBet * 1.5);
-      setMessage('Dealer Blackjack — Insurance Paid 2:1!');
-      gameEngine.settleDeductedBet('Blackjack 21', activeBet, 1.5, 'Insurance Paid 2:1');
-      return;
-    }
-
-    if (dScore > 21 || pScore > dScore) {
-      sound.win();
-      const winAmt = activeBet * 2;
-      setPayout(winAmt);
-      setMessage(
-        dScore > 21
-          ? `Dealer Busts (${dScore}) — You Win!`
-          : `You Win (${pScore} vs ${dScore})!`
-      );
-      gameEngine.settleDeductedBet('Blackjack 21', activeBet, 2.0, `Player Won (${pScore} vs ${dScore})`);
-    } else if (pScore === dScore) {
-      setPayout(activeBet);
-      setMessage(`Push (${pScore} Tie) — Stake Returned`);
-      gameEngine.settleDeductedBet('Blackjack 21', activeBet, 1.0, `Push (${pScore})`);
-    } else {
-      sound.lose();
-      setPayout(0);
-      setMessage(`Dealer Wins (${dScore} vs ${pScore})`);
-      gameEngine.settleDeductedBet('Blackjack 21', activeBet, 0, `Dealer Won (${dScore} vs ${pScore})`);
-    }
+    const dealerNatural = dHand.length === 2 && dScore === 21;
+    const returned = blackjackReturn(activeBet, insurance, pScore, dScore, dealerNatural);
+    if (returned > pendingStake.current) sound.win();
+    else if (returned === 0) sound.lose();
+    const result = dealerNatural ? (insurance ? 'Dealer Blackjack — insurance paid 2:1' : 'Dealer Blackjack')
+      : returned > activeBet ? 'Player won' : returned === activeBet ? 'Push' : 'Dealer won';
+    settleHand(returned, result + ` (${pScore} vs ${dScore})`);
   };
 
   const doubleDown = () => {
     if (status !== 'PLAYING' || playerHand.length !== 2) return;
+    if (dealerHand.length === 2 && handScore(dealerHand) === 21) {
+      standWithHand(playerHand, deck, lockedStake);
+      return;
+    }
     if (!gameEngine.deductStake(lockedStake)) return;
+    pendingStake.current += lockedStake;
 
     const doubledStake = lockedStake * 2;
     setLockedStake(doubledStake);
@@ -192,9 +187,7 @@ export const Blackjack: React.FC = () => {
     const score = handScore(nextHand);
     if (score > 21) {
       sound.lose();
-      setStatus('ENDED');
-      setMessage(`Bust on Double Down (${score})!`);
-      gameEngine.settleDeductedBet('Blackjack 21', doubledStake, 0, `Double Down Bust (${score})`);
+      settleHand(0, `Double down bust (${score})`);
     } else {
       standWithHand(nextHand, deck.slice(1), doubledStake);
     }
@@ -228,7 +221,7 @@ export const Blackjack: React.FC = () => {
   const pTotal = handScore(playerHand);
   const dTotal = status === 'PLAYING' ? dealerHand[0]?.value || 0 : handScore(dealerHand);
   const canBuyInsurance =
-    status === 'PLAYING' && playerHand.length === 2 && dealerHand[0]?.rank === 'A' && !insuranceTaken;
+    status === 'PLAYING' && playerHand.length === 2 && dealerHand[0]?.rank === 'A' && !insurance;
 
   return (
     <div className="max-w-[1400px] mx-auto bg-[#111927] rounded-2xl overflow-hidden border border-white/10 shadow-2xl flex flex-col-reverse lg:flex-row min-h-[600px]">
@@ -415,7 +408,7 @@ export const Blackjack: React.FC = () => {
             <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 font-mono font-bold text-xs text-amber-300">
               {pTotal}
             </span>
-            {insuranceTaken && (
+            {insurance > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-bold text-emerald-300">
                 Insured
               </span>

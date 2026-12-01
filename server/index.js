@@ -11,6 +11,9 @@ if (origin.origin !== APP_ORIGIN || (origin.protocol !== 'https:' &&
     !(origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)))) {
   throw new Error('APP_ORIGIN must be an HTTPS origin or a loopback HTTP origin');
 }
+if (origin.protocol === 'http:' && !['localhost', '127.0.0.1', '::1'].includes(HOST)) {
+  throw new Error('A local HTTP origin must listen on a loopback host.');
+}
 if (!/^[a-f0-9]{64}$/i.test(OWNER_ENCRYPTION_KEY ?? '')) throw new Error('Set OWNER_ENCRYPTION_KEY to 32 random bytes in hex');
 if (OWNER_BOOTSTRAP_SECRET && OWNER_BOOTSTRAP_SECRET.length < 32) throw new Error('OWNER_BOOTSTRAP_SECRET needs at least 32 characters');
 

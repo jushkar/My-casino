@@ -121,33 +121,34 @@ export const Roulette: React.FC = () => {
     const result = Math.floor(floatVal * 37);
     const targetIdx = WHEEL_ORDER.indexOf(result);
     const pocketDeg = 360 / 37;
-    const nextAngle = wheelAngle + 1440 + (360 - targetIdx * pocketDeg);
+    const targetAngle = 360 - targetIdx * pocketDeg;
+    const nextAngle = wheelAngle + 1440 + ((targetAngle - wheelAngle % 360 + 360) % 360);
     setWheelAngle(nextAngle);
     setBallAngle((prev) => prev - 2160);
+
+    let totalReturn = 0;
+    (Object.entries(bets) as [string, number][]).forEach(([spot, amount]) => {
+      if (spot === `N_${result}`) totalReturn += amount * 36;
+      else if (spot === 'RED' && result !== 0 && RED_NUMBERS.has(result)) totalReturn += amount * 2;
+      else if (spot === 'BLACK' && result !== 0 && !RED_NUMBERS.has(result)) totalReturn += amount * 2;
+      else if (spot === 'EVEN' && result !== 0 && result % 2 === 0) totalReturn += amount * 2;
+      else if (spot === 'ODD' && result !== 0 && result % 2 === 1) totalReturn += amount * 2;
+      else if (spot === '1_18' && result >= 1 && result <= 18) totalReturn += amount * 2;
+      else if (spot === '19_36' && result >= 19 && result <= 36) totalReturn += amount * 2;
+      else if (spot === 'DOZ_1' && result >= 1 && result <= 12) totalReturn += amount * 3;
+      else if (spot === 'DOZ_2' && result >= 13 && result <= 24) totalReturn += amount * 3;
+      else if (spot === 'DOZ_3' && result >= 25 && result <= 36) totalReturn += amount * 3;
+      else if (spot === 'COL_1' && result !== 0 && result % 3 === 1) totalReturn += amount * 3;
+      else if (spot === 'COL_2' && result !== 0 && result % 3 === 2) totalReturn += amount * 3;
+      else if (spot === 'COL_3' && result !== 0 && result % 3 === 0) totalReturn += amount * 3;
+    });
+
+    const effectiveMultiplier = totalBet > 0 ? totalReturn / totalBet : 0;
+    gameEngine.placeBet('European Roulette', totalBet, effectiveMultiplier);
 
     setTimeout(() => {
       setWinningNumber(result);
       setHistory((prev) => [result, ...prev.slice(0, 11)]);
-
-      let totalReturn = 0;
-      (Object.entries(bets) as [string, number][]).forEach(([spot, amount]) => {
-        if (spot === `N_${result}`) totalReturn += amount * 36;
-        else if (spot === 'RED' && result !== 0 && RED_NUMBERS.has(result)) totalReturn += amount * 2;
-        else if (spot === 'BLACK' && result !== 0 && !RED_NUMBERS.has(result)) totalReturn += amount * 2;
-        else if (spot === 'EVEN' && result !== 0 && result % 2 === 0) totalReturn += amount * 2;
-        else if (spot === 'ODD' && result !== 0 && result % 2 === 1) totalReturn += amount * 2;
-        else if (spot === '1_18' && result >= 1 && result <= 18) totalReturn += amount * 2;
-        else if (spot === '19_36' && result >= 19 && result <= 36) totalReturn += amount * 2;
-        else if (spot === 'DOZ_1' && result >= 1 && result <= 12) totalReturn += amount * 3;
-        else if (spot === 'DOZ_2' && result >= 13 && result <= 24) totalReturn += amount * 3;
-        else if (spot === 'DOZ_3' && result >= 25 && result <= 36) totalReturn += amount * 3;
-        else if (spot === 'COL_1' && result !== 0 && result % 3 === 1) totalReturn += amount * 3;
-        else if (spot === 'COL_2' && result !== 0 && result % 3 === 2) totalReturn += amount * 3;
-        else if (spot === 'COL_3' && result !== 0 && result % 3 === 0) totalReturn += amount * 3;
-      });
-
-      const effectiveMultiplier = totalBet > 0 ? totalReturn / totalBet : 0;
-      gameEngine.placeBet('European Roulette', totalBet, Number(effectiveMultiplier.toFixed(2)));
 
       if (totalReturn > 0) {
         sound.win();

@@ -35,8 +35,8 @@ Keep the terminal running and use these addresses.
 
 1. In VS Code, open `.env` and copy the `OWNER_BOOTSTRAP_SECRET` value into the setup form at [localhost:3001/owner](http://localhost:3001/owner). The setup command generates the bootstrap secret and encryption key independently, saves them in the Git-ignored `.env`, and preserves the file when rerun. See [.env.example](.env.example) for the settings.
 2. Add a time-based account in your authenticator app using the displayed key. Choose a username and a password of at least 12 characters, then enter the six-digit code to create your owner account. Afterward, clear the `OWNER_BOOTSTRAP_SECRET` value from `.env`. Keep `OWNER_ENCRYPTION_KEY` private and unchanged so the owner can still sign in after a restart.
-3. Select the exact asset and network in **Network route**. Enter an uppercase identifier beginning with `DEMO_`, choose visibility, set virtual fees and limits, and enter a reason. Enter a fresh authenticator code and select **Save settings**. Codes used for sign-in or another save cannot be reused. If needed, wait for the next code.
-4. Review **Version history**, then reload the lobby. The lobby shows enabled identifiers. Disabling or archiving a route hides it from visitors and preserves its history.
+3. Select the exact asset and network in **Network route**. Enter an uppercase identifier beginning with `DEMO_`, choose visibility, set the demo deposit and withdrawal flags, a flat fee and limits, and enter a reason. Enter a sample amount to preview the fee. Review the selected network and old and new identifiers before confirming. Enter a fresh authenticator code and select **Save settings**. Codes used for sign-in or another save cannot be reused. Owner sessions expire after 30 minutes of inactivity or eight hours from sign-in. If needed, wait for the next code.
+4. Review **Version history**, then reload the lobby. The lobby shows enabled identifiers. Disabling or archiving a route hides it from visitors and preserves its history. Visitor funding controls stay disabled regardless of the demo flags.
 
 | Asset | Network |
 | --- | --- |
@@ -52,6 +52,6 @@ The two USDT routes start enabled with distinct demo identifiers. The other five
 
 ## Restart and test
 
-Press **Ctrl+C** in the VS Code terminal and rerun `npm.cmd start` on Windows or `npm start` on macOS/Linux. Reuse the same folder, `.env` and `data/casino.sqlite`. The owner account, route settings, and version history persist across restarts. Keep `data/` and `.env` private and preserve them together when moving a local installation. Stop the app before copying them.
+Press **Ctrl+C** in the VS Code terminal and rerun `npm.cmd start` on Windows or `npm start` on macOS/Linux. Reuse the same folder, `.env` and `data/casino.sqlite`. The owner account, route settings, and version history persist across restarts. Keep `data/` and `.env` private and preserve them together when moving a local installation. Stop the app before copying them. Back up both before upgrading. To restore a prior source version, restore its database and environment backup together.
 
-To run automated checks, use `npm run typecheck`, `npm run build`, and `npm run test:server` (use `npm.cmd` in PowerShell). The server tests use temporary SQLite files and generated test credentials. The Supabase material in the repository records earlier design work. The local app uses Fastify and SQLite.
+To run automated checks, use `npm run typecheck`, `npm run test:server`, `npm run test:games`, `npm run build`, and then `npm run test:delivery` (use `npm.cmd` in PowerShell). The backend tests use temporary SQLite files and generated test credentials. Game checks cover the shared engine and focused rules. Use one play tab for a consistent virtual balance, and use a separate tab for the owner panel. The Supabase material in the repository records earlier design work. The local app uses Fastify and SQLite.

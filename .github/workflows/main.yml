@@ -18,4 +18,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:server
+      - run: npm run test:games
       - run: npm run build
+      - run: npm run test:delivery

@@ -89,10 +89,14 @@ export const Wheel: React.FC = () => {
 
     setRotation(nextRot);
 
+    const seg = segments[idx];
+    if (gameEngine.placeBet('Fortune Wheel', bet, seg.mult).betAmount === 0) {
+      setSpinning(false);
+      return;
+    }
+
     setTimeout(() => {
-      const seg = segments[idx];
       setLastMult(seg.mult);
-      gameEngine.placeBet('Fortune Wheel', bet, seg.mult);
       if (seg.mult > 0) sound.win();
       else sound.lose();
       setSpinning(false);

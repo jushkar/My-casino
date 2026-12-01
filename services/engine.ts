@@ -1,14 +1,15 @@
 import {
-  UserSession,
-  BetResult,
+  type UserSession,
+  type BetResult,
   GameType,
   HOUSE_EDGES,
-  AdminSettings,
-  Transaction,
-  LeaderboardEntry,
-  GameStats,
-  BazarMarketResult,
-} from '../types';
+  type AdminSettings,
+  type Transaction,
+  type LeaderboardEntry,
+  type GameStats,
+  type BazarMarketResult,
+} from '../types.ts';
+import { isValidStake } from './round-rules.ts';
 
 const DAILY_ALLOWANCE = 25000;
 const STORAGE_KEY = 'maharaja_bookie_session_v4';
@@ -154,12 +155,8 @@ export function generateProvablyFairFloats(
 }
 
 function randomHex(len = 32): string {
-  const chars = '0123456789abcdef';
-  let out = '';
-  for (let i = 0; i < len; i++) {
-    out += chars[Math.floor(Math.random() * 16)];
-  }
-  return out;
+  const bytes = crypto.getRandomValues(new Uint8Array(Math.ceil(len / 2)));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('').slice(0, len);
 }
 
 export const LIVE_BAZAR_MARKETS: BazarMarketResult[] = [
@@ -287,9 +284,6 @@ export class SimulationEngine {
 
   constructor() {
     this.session = this.loadSession();
-    if (typeof window !== 'undefined') {
-      window.addEventListener('beforeunload', () => this.saveSessionImmediate());
-    }
   }
 
   public subscribe(listener: (session: UserSession) => void) {
@@ -367,6 +361,7 @@ export class SimulationEngine {
   }
 
   private loadSession(): UserSession {
+    if (typeof localStorage === 'undefined') return this.createDefaultSession();
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored && stored !== 'undefined' && stored !== 'null') {
@@ -497,11 +492,7 @@ export class SimulationEngine {
       this.session.nonce,
       offset + 1
     );
-    const r = floats[offset];
-    if (this.session.settings.isRigged) {
-      return r * 0.78;
-    }
-    return r;
+    return floats[offset];
   }
 
   public getNextFloats(count: number): number[] {
@@ -528,7 +519,7 @@ export class SimulationEngine {
   }
 
   public deductStake(amount: number): boolean {
-    if (typeof amount !== 'number' || isNaN(amount) || amount <= 0 || amount > this.session.balance) {
+    if (!isValidStake(amount) || amount > this.session.balance) {
       return false;
     }
     this.session.balance = +(this.session.balance - amount).toFixed(2);
@@ -623,7 +614,7 @@ export class SimulationEngine {
     const resolvedGame = this.resolveGameType(game);
     const currentSession = this.session;
 
-    if (typeof amount !== 'number' || isNaN(amount) || !isFinite(amount) || amount <= 0) {
+    if (!isValidStake(amount)) {
       return {
         id: 'ERR',
         gameType: resolvedGame,
@@ -779,10 +770,7 @@ export class SimulationEngine {
   }
 
   public getCrashPoint(r: number): number {
-    if (this.session.settings.isRigged && r > 0.35) {
-      return +(1.0 + (r % 0.45)).toFixed(2);
-    }
-    const houseEdge = this.session.settings.houseEdgeOverrides[GameType.CRASH] ?? 0.01;
+    const houseEdge = HOUSE_EDGES[GameType.CRASH];
     if (r < houseEdge) return 1.0;
     const raw = (1 - houseEdge) / (1 - r);
     return Math.min(10000, Math.max(1.0, +raw.toFixed(2)));

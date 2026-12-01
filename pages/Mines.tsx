@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { gameEngine } from '../services/engine';
 import { RefreshCw, ShieldCheck, Sparkles, Eye, Zap, CheckSquare } from 'lucide-react';
 import { sound } from '../services/sound';
@@ -59,6 +59,15 @@ export const Mines: React.FC = () => {
   const [currentMultiplier, setCurrentMultiplier] = useState<number>(1);
   const [mode, setMode] = useState<'MANUAL' | 'AUTO'>('MANUAL');
   const [autoPattern, setAutoPattern] = useState<number[]>([6, 8, 12, 16, 18]);
+  const pendingStake = useRef(0);
+  const settleManualRound = (multiplier: number, outcome: string) => {
+    if (!pendingStake.current) return;
+    const stake = pendingStake.current;
+    pendingStake.current = 0;
+    gameEngine.settleDeductedBet('Gold Mines', stake, multiplier, outcome);
+  };
+  useEffect(() => () => settleManualRound(0, 'Round left before cashout'), []);
+
 
   const getMultiplier = (m: number, r: number) => {
     if (r === 0) return 1.0;
@@ -88,7 +97,8 @@ export const Mines: React.FC = () => {
   };
 
   const startGame = () => {
-    if (!gameEngine.deductStake(bet)) return;
+    if (pendingStake.current || !gameEngine.deductStake(bet)) return;
+    pendingStake.current = bet;
 
     sound.click();
     const newMines = generateDeterministicBoard();
@@ -179,7 +189,7 @@ export const Mines: React.FC = () => {
       sound.lose();
       setExplodedIdx(idx);
       setGameState('EXPLODED');
-      gameEngine.settleDeductedBet('Gold Mines', lockedStake, 0, `Hit Mine on Tile #${idx + 1}`);
+      settleManualRound(0, `Hit Mine on Tile #${idx + 1}`);
     } else {
       const count = newRevealed.filter(Boolean).length;
       sound.gem(count);
@@ -189,7 +199,7 @@ export const Mines: React.FC = () => {
       if (count === 25 - mineCount) {
         sound.win();
         setGameState('WON');
-        gameEngine.settleDeductedBet('Gold Mines', lockedStake, nextMult, `Cleared Full Board (${nextMult}×)`);
+        settleManualRound(nextMult, `Cleared Full Board (${nextMult}×)`);
       }
     }
   };
@@ -210,13 +220,13 @@ export const Mines: React.FC = () => {
 
     sound.win();
     setGameState('WON');
-    gameEngine.settleDeductedBet('Gold Mines', lockedStake, currentMultiplier, `Cashed Out ${revealedCount} Gems (${currentMultiplier}×)`);
+    settleManualRound(currentMultiplier, `Cashed Out ${revealedCount} Gems (${currentMultiplier}×)`);
   };
 
   const revealedCount = revealed.filter(Boolean).length;
   const nextMultiplier = getMultiplier(mineCount, revealedCount + 1);
   const activeBet = gameState === 'PLAYING' ? lockedStake : bet;
-  const currentPayout = Math.floor(activeBet * currentMultiplier);
+  const currentPayout = Number((activeBet * currentMultiplier).toFixed(2));
   const autoTargetMult = getMultiplier(mineCount, Math.min(autoPattern.length, 25 - mineCount));
 
   const stepPreview = Array.from({ length: Math.min(6, 25 - mineCount) }, (_, i) => {

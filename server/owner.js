@@ -5,6 +5,7 @@ const route = byId('route');
 const history = byId('history');
 const older = byId('older');
 const message = byId('message');
+const activity = byId('activity');
 let csrf;
 let enrollment;
 let bootstrap;
@@ -38,6 +39,7 @@ function run(action) {
     if (busy) return;
     busy = true;
     message.textContent = '';
+    activity.hidden = false;
     const controls = [...document.querySelectorAll('button, select, input')].filter(control => !control.disabled);
     const values = event?.type === 'submit' ? Object.fromEntries(new FormData(event.currentTarget)) : null;
     for (const control of controls) control.disabled = true;
@@ -50,6 +52,7 @@ function run(action) {
       message.textContent = error.received ? error.message : 'Connection interrupted. Retry when the server is available.';
     } finally {
       for (const control of controls) control.disabled = false;
+      activity.hidden = true;
       busy = false;
     }
   };
@@ -64,7 +67,16 @@ async function showSession() {
   byId('panel').hidden = !session.username;
   byId('logout').hidden = !session.username;
   byId('title').textContent = session.username ? 'Demo wallet settings' : session.setupAvailable ? 'First-owner setup' : 'Owner sign-in';
-  if (session.username) await loadRoutes();
+  if (session.username) {
+    await loadRoutes();
+  } else {
+    wallet.reset();
+    route.replaceChildren();
+    history.replaceChildren();
+    older.hidden = true;
+    attempt = null;
+    routes = [];
+  }
 }
 
 async function loadRoutes() {
@@ -75,16 +87,55 @@ async function loadRoutes() {
   await showWallet();
 }
 
+const formatAmount = value => Number(value).toLocaleString();
+const field = name => wallet.elements.namedItem(name);
+
+function renderReview() {
+  const row = routes.find(item => item.route === route.value);
+  if (!row) return;
+  byId('review-route').textContent = row.asset + ' / ' + row.networkLabel;
+  byId('review-old').textContent = row.identifier ?? 'No identifier';
+  byId('review-old-status').textContent = row.status;
+  byId('review-new').textContent = field('identifier').value.trim() || 'No identifier';
+  byId('review-new-status').textContent = field('status').value;
+  const sample = byId('sample').valueAsNumber;
+  const fee = field('fee').valueAsNumber;
+  const minimum = field('minimum').valueAsNumber;
+  const maximum = field('maximum').valueAsNumber;
+  const preview = byId('fee-preview');
+  if (!Number.isFinite(sample)) {
+    preview.textContent = 'Enter a sample amount to preview the flat demo fee.';
+  } else if (![sample, fee, minimum, maximum].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000)
+      || minimum > maximum) {
+    preview.textContent = 'Use whole virtual credits and set the maximum at or above the minimum.';
+  } else {
+    const withinLimits = sample >= minimum && sample <= maximum;
+    preview.textContent = 'Flat demo fee ' + formatAmount(fee) + ' credits. ' +
+      (!withinLimits ? 'Sample is outside the limits.' : sample < fee ? 'Sample is below the fee.'
+        : formatAmount(sample - fee) + ' credits after the fee.');
+  }
+}
+
 async function showWallet() {
   const row = routes.find(row => row.route === route.value);
+  wallet.hidden = !row;
+  if (!row) {
+    message.textContent = 'No wallet routes are available. Reload the route to try again.';
+    return;
+  }
   for (const name of ['identifier', 'status', 'fee', 'minimum', 'maximum']) {
     wallet.elements.namedItem(name).value = row[name] ?? '';
   }
+  field('demoDeposit').checked = Boolean(row.demoDeposit);
+  field('demoWithdrawal').checked = Boolean(row.demoWithdrawal);
+  byId('sample').value = '';
   wallet.elements.reason.value = '';
   wallet.elements.code.value = '';
   attempt = null;
   history.replaceChildren();
   next = null;
+  older.hidden = true;
+  renderReview();
   await loadHistory();
 }
 
@@ -100,12 +151,18 @@ async function loadHistory() {
   for (const item of result.versions) {
     const li = document.createElement('li');
     const heading = document.createElement('strong');
-    heading.textContent = 'Version ' + item.revision + ' · ' + item.status + ' · ' + (item.identifier ?? 'No identifier');
+    const actionLabels = { seed: 'Initial identifier', add: 'Added identifier', replace: 'Replaced identifier',
+      enabled: 'Enabled route', disabled: 'Disabled route', archived: 'Archived route', settings: 'Updated demo settings' };
+    heading.textContent = 'Version ' + item.revision + ' · ' + item.action.split(',').map(action => actionLabels[action]).join(' · ');
+    const identifiers = document.createElement('p');
+    identifiers.textContent = (item.previousIdentifier ?? 'No identifier') + ' → ' + (item.identifier ?? 'No identifier') + ' · ' + item.status;
     const summary = document.createElement('p');
     summary.textContent = item.actor + ' · ' + new Date(item.changed_at).toLocaleString() + ' · ' + item.reason;
     const limits = document.createElement('p');
     limits.textContent = 'Fee ' + item.fee + ' · Minimum ' + item.minimum + ' · Maximum ' + item.maximum;
-    li.append(heading, summary, limits);
+    const flags = document.createElement('p');
+    flags.textContent = 'Demo deposit ' + (item.demoDeposit ? 'on' : 'off') + ' · Demo withdrawal ' + (item.demoWithdrawal ? 'on' : 'off');
+    li.append(heading, identifiers, summary, limits, flags);
     history.append(li);
   }
 }
@@ -133,14 +190,10 @@ login.addEventListener('submit', run(async values => {
 }));
 byId('logout').addEventListener('click', run(async () => {
   await post('/api/owner/logout', {});
-  wallet.reset();
-  route.replaceChildren();
-  history.replaceChildren();
-  attempt = null;
-  routes = [];
   await showSession();
 }));
 route.addEventListener('change', run(showWallet));
+wallet.addEventListener('input', renderReview);
 byId('refresh').addEventListener('click', run(async () => {
   csrf = (await get('/api/owner/session')).csrf;
   await loadRoutes();
@@ -148,6 +201,7 @@ byId('refresh').addEventListener('click', run(async () => {
 older.addEventListener('click', run(loadHistory));
 wallet.addEventListener('submit', run(async values => {
   const row = routes.find(row => row.route === route.value);
+  if (!row) return;
   const data = {
     revision: row.revision,
     identifier: values.identifier.trim() || null,
@@ -155,10 +209,17 @@ wallet.addEventListener('submit', run(async values => {
     fee: Number(values.fee),
     minimum: Number(values.minimum),
     maximum: Number(values.maximum),
+    demoDeposit: values.demoDeposit === 'on',
+    demoWithdrawal: values.demoWithdrawal === 'on',
     reason: values.reason.trim(),
   };
   const signature = JSON.stringify([row.route, data]);
-  if (attempt?.signature !== signature) attempt = { signature, id: crypto.randomUUID() };
+  if (attempt?.signature !== signature) {
+    const before = (row.identifier ?? 'No identifier') + ' (' + row.status + ')';
+    const after = (data.identifier ?? 'No identifier') + ' (' + data.status + ')';
+    if (!window.confirm('Save demo settings for ' + row.asset + ' / ' + row.networkLabel + '?\n' + before + ' → ' + after)) return;
+    attempt = { signature, id: crypto.randomUUID() };
+  }
   const result = await post('/api/owner/wallets/' + route.value, { ...data, requestId: attempt.id, code: values.code });
   await loadRoutes();
   message.textContent = 'Saved version ' + result.revision + '.';

@@ -6,9 +6,20 @@ const derive = promisify(scrypt);
 export const digest = input => createHash('sha256').update(input).digest('hex');
 export const same = (left, right) => timingSafeEqual(Buffer.from(digest(left), 'hex'), Buffer.from(digest(right), 'hex'));
 
-export async function hashPassword(password, salt = randomBytes(16).toString('hex')) {
-  const key = await derive(password, salt, 64);
-  return salt + ':' + key.toString('hex');
+const passwordCost = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+
+export async function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  const key = await derive(password, salt, 64, passwordCost);
+  return 'v2:' + salt + ':' + key.toString('hex');
+}
+
+export async function verifyPassword(password, stored) {
+  const versioned = stored?.startsWith('v2:');
+  const salt = stored?.split(':')[versioned ? 1 : 0] ?? 'missing-owner';
+  const key = await derive(password, salt, 64, stored && !versioned ? {} : passwordCost);
+  const computed = (versioned ? 'v2:' : '') + salt + ':' + key.toString('hex');
+  return Boolean(stored && same(stored, computed));
 }
 
 export const newSecret = () => new Secret({ size: 20 }).base32;

@@ -33,15 +33,19 @@ export const Dice: React.FC = () => {
     setRolling(true);
 
     const floatVal = gameEngine.getNextFloats(1)[0] ?? Math.random();
-    setTimeout(() => {
-      const result = Number((floatVal * 100).toFixed(2));
-      const won = rollOver ? result > target : result < target;
+    const result = Math.floor(floatVal * 10000) / 100;
+    const won = rollOver ? result >= target : result < target;
+    const round = gameEngine.placeBet('Classic Dice', bet, won ? multiplier : 0);
+    if (round.betAmount === 0) {
+      setRolling(false);
+      return;
+    }
 
+    setTimeout(() => {
       setLastRoll(result);
       setLastWon(won);
       setHistory((prev) => [{ val: result, won }, ...prev.slice(0, 9)]);
 
-      gameEngine.placeBet('Classic Dice', bet, won ? multiplier : 0);
       if (won) sound.win();
       else sound.lose();
       setRolling(false);

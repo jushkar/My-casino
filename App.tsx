@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { HashRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
+import { HashRouter, Link, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import Lobby from './pages/Lobby';
 import Crash from './pages/Crash';
@@ -96,7 +96,12 @@ const App: React.FC = () => {
           <Route path="/keno" element={<Layout><Keno /></Layout>} />
           <Route path="/transactions" element={<Navigate to="/statistics" replace />} />
           <Route path="/statistics" element={<Layout><Statistics /></Layout>} />
-          <Route path="*" element={<Lobby />} />
+          <Route path="*" element={<Layout>
+            <section className="mx-auto max-w-lg p-6 text-center">
+              <h1 className="mb-4 text-2xl font-bold">Page unavailable</h1>
+              <Link to="/" className="font-semibold text-amber-300 underline">Return to the lobby</Link>
+            </section>
+          </Layout>} />
         </Routes>
       </HashRouter>
     </ErrorBoundary>

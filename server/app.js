@@ -4,13 +4,15 @@ import rateLimit from '@fastify/rate-limit';
 import serveStatic from '@fastify/static';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { codeStep, digest, hashPassword, newSecret, same, secretBox } from './auth.js';
+import { codeStep, digest, hashPassword, verifyPassword, newSecret, same, secretBox } from './auth.js';
 import { openStore, transaction } from './store.js';
 
 const sessionLifetime = 8 * 60 * 60 * 1000;
+const idleLimit = 30 * 60 * 1000;
 const identifierPattern = /^DEMO_[A-Z0-9][A-Z0-9_-]{0,63}$/;
 const codePattern = /^\d{6}$/;
 const hexPattern = /^[a-f0-9]{64}$/;
+const gamePaths = ['/crash', '/dice', '/mines', '/roulette', '/blackjack', '/baccarat', '/plinko', '/keno', '/wheel'];
 const networkNames = { bitcoin: 'Bitcoin', ethereum: 'Ethereum', bsc: 'BNB Smart Chain (BSC)', solana: 'Solana', ton: 'TON' };
 
 function requireValue(condition, statusCode, message) {
@@ -30,17 +32,26 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
   const cookieOptions = { secure, httpOnly: true, sameSite: 'strict', path: '/' };
   const owner = db.prepare('SELECT * FROM owner WHERE id = 1');
   const advanceCode = db.prepare('UPDATE owner SET last_step = ? WHERE id = 1');
-  const lookupSession = db.prepare('SELECT owner.* FROM sessions JOIN owner ON owner.id = sessions.owner_id WHERE token_hash = ? AND expires_at > ?');
+  const touchSession = db.prepare(`UPDATE sessions SET last_seen_at = max(last_seen_at, ?)
+    WHERE token_hash = ? AND expires_at > ? AND last_seen_at > ? RETURNING owner_id`);
+  const updatePassword = db.prepare('UPDATE owner SET password_hash = ? WHERE id = 1 AND password_hash = ?');
   const lookupWallet = db.prepare('SELECT * FROM wallet_routes WHERE route = ?');
   const lookupRequest = db.prepare('SELECT route, revision, request_hash FROM wallet_history WHERE request_id = ?');
-  const selectHistory = db.prepare(`SELECT revision, actor, changed_at, reason, identifier, status, fee, minimum, maximum
-    FROM wallet_history WHERE route = ? AND revision < ? ORDER BY revision DESC LIMIT 51`);
+  const selectHistory = db.prepare(`SELECT current.revision, current.actor, current.changed_at, current.reason,
+    current.action, current.identifier, current.status, current.fee, current.minimum, current.maximum,
+    current.demoDeposit, current.demoWithdrawal, previous.identifier AS previousIdentifier
+    FROM wallet_history AS current LEFT JOIN wallet_history AS previous
+      ON previous.route = current.route AND previous.revision = current.revision - 1
+    WHERE current.route = ? AND current.revision < ? ORDER BY current.revision DESC LIMIT 51`);
   const selectWallets = db.prepare('SELECT * FROM wallet_routes ORDER BY rowid');
-  const updateWallet = db.prepare(`UPDATE wallet_routes SET revision = ?, identifier = ?, status = ?, fee = ?, minimum = ?, maximum = ? WHERE route = ?`);
-  const addHistory = db.prepare('INSERT INTO wallet_history VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  const saveSession = db.prepare('INSERT INTO sessions VALUES (?, 1, ?)');
+  const updateWallet = db.prepare(`UPDATE wallet_routes SET revision = ?, identifier = ?, status = ?, fee = ?,
+    minimum = ?, maximum = ?, demoDeposit = ?, demoWithdrawal = ? WHERE route = ?`);
+  const addHistory = db.prepare(`INSERT INTO wallet_history
+    (route, revision, request_id, request_hash, actor, changed_at, reason, identifier, status, fee, minimum, maximum,
+      demoDeposit, demoWithdrawal, action) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const saveSession = db.prepare('INSERT INTO sessions (token_hash, owner_id, expires_at, last_seen_at) VALUES (?, 1, ?, ?)');
   const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
-  const purgeSessions = db.prepare('DELETE FROM sessions WHERE expires_at <= ?');
+  const purgeSessions = db.prepare('DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?');
   const insertOwner = db.prepare('INSERT INTO owner VALUES (1, ?, ?, ?, ?)');
 
   app.addHook('onClose', async () => db.close());
@@ -61,7 +72,11 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
   });
 
   const sessionHash = req => digest(req.cookies[sessionCookie] ?? '');
-  const signedIn = req => lookupSession.get(sessionHash(req), Date.now());
+  const signedIn = req => {
+    if (!hexPattern.test(req.cookies[sessionCookie] ?? '')) return null;
+    const now = Date.now();
+    return touchSession.get(now, sessionHash(req), now, now - idleLimit) ? owner.get() : null;
+  };
   const requireOwner = req => {
     const actor = signedIn(req);
     requireValue(actor, 401, 'Sign in to continue.');
@@ -79,9 +94,9 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
   const createSession = (req, reply) => {
     const token = randomBytes(32).toString('hex');
     const now = Date.now();
-    purgeSessions.run(now);
+    purgeSessions.run(now, now - idleLimit);
     deleteSession.run(sessionHash(req));
-    saveSession.run(digest(token), now + sessionLifetime);
+    saveSession.run(digest(token), now + sessionLifetime, now);
     reply.setCookie(sessionCookie, token, { ...cookieOptions, maxAge: sessionLifetime / 1000 });
   };
   const checkBootstrap = value => {
@@ -95,6 +110,9 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
   };
 
   app.after(() => {
+    if (dist) {
+      for (const path of gamePaths) app.get(path, (_req, reply) => reply.redirect('/#' + path));
+    }
     for (const [path, file, type] of [
       ['/owner', 'owner.html', 'text/html'],
       ['/owner/panel.js', 'owner.js', 'application/javascript'],
@@ -136,15 +154,18 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
       const { username, password, code } = req.body ?? {};
       requireValue(isText(username, 1, 48) && isText(password, 1, 256) && typeof code === 'string' && codePattern.test(code), 400, 'Check your sign-in details.');
       const actor = owner.get();
-      const computed = await hashPassword(password, actor?.password_hash.split(':')[0] ?? 'missing-owner');
-      requireValue(actor && same(actor.password_hash, computed) && same(actor.username, username), 401, 'Invalid sign-in details.');
+      const valid = await verifyPassword(password, actor?.password_hash);
+      requireValue(actor && valid && same(actor.username, username), 401, 'Invalid sign-in details.');
+      const upgrade = actor.password_hash.startsWith('v2:') ? null : await hashPassword(password);
       return transaction(db, () => {
         verifyCode(owner.get(), code);
+        if (upgrade) updatePassword.run(upgrade, actor.password_hash);
         createSession(req, reply);
         return { ok: true };
       });
     });
     app.post('/api/owner/logout', { preHandler: csrf }, async (req, reply) => {
+      requireOwner(req);
       deleteSession.run(sessionHash(req));
       reply.clearCookie(sessionCookie, cookieOptions);
       return { ok: true };
@@ -155,7 +176,7 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
       return { ...row, asset, network, networkLabel: networkNames[network] };
     };
     app.get('/api/wallets', async () => ({
-      routes: selectWallets.all().filter(row => row.status === 'enabled' && row.identifier).map(withLabels).map(({ route, asset, network, networkLabel, identifier }) => ({ route, asset, network, networkLabel, identifier })),
+      routes: selectWallets.all().filter(row => row.status === 'enabled' && identifierPattern.test(row.identifier ?? '')).map(withLabels).map(({ route, asset, network, networkLabel, identifier }) => ({ route, asset, network, networkLabel, identifier })),
     }));
     app.get('/api/owner/wallets', async req => {
       requireOwner(req);
@@ -176,7 +197,7 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
       config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
     }, async req => {
       const route = req.params.asset + '/' + req.params.network;
-      const { revision, requestId, identifier, status, fee, minimum, maximum, reason, code } = req.body ?? {};
+      const { revision, requestId, identifier, status, fee, minimum, maximum, demoDeposit, demoWithdrawal, reason, code } = req.body ?? {};
       return transaction(db, () => {
         const actor = requireOwner(req);
         const wallet = lookupWallet.get(route);
@@ -185,10 +206,17 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
           && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId)
           && (identifier === null || (typeof identifier === 'string' && identifierPattern.test(identifier)))
           && ['enabled', 'disabled', 'archived'].includes(status)
+          && typeof demoDeposit === 'boolean' && typeof demoWithdrawal === 'boolean'
           && [fee, minimum, maximum].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000)
           && maximum >= minimum && typeof reason === 'string' && isText(reason.trim(), 1, 240)
           && typeof code === 'string' && codePattern.test(code), 400, 'Check the identifier, limits, reason and authenticator code.');
-        const requestHash = digest(JSON.stringify([route, revision, identifier, status, fee, minimum, maximum, reason.trim()]));
+        const settings = [identifier, status, fee, minimum, maximum];
+        const flags = [Number(demoDeposit), Number(demoWithdrawal)];
+        const values = [...settings, ...flags];
+        const requestData = [route, revision, ...settings, reason.trim()];
+        // Keep pre-migration request hashes valid when both demo flags are off.
+        if (demoDeposit || demoWithdrawal) requestData.push(...flags);
+        const requestHash = digest(JSON.stringify(requestData));
         const previous = lookupRequest.get(requestId);
         if (previous) {
           requireValue(same(previous.request_hash, requestHash), 409, 'This save ID was already used for different settings.');
@@ -197,13 +225,16 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
         requireValue(wallet.revision === revision, 409, 'This route changed elsewhere. Reload its settings before saving.');
         requireValue(identifier !== null || (status !== 'enabled' && wallet.identifier === null),
           400, 'Keep the existing demo identifier or enter a replacement. Enabled routes require an identifier.');
-        requireValue(JSON.stringify([identifier, status, fee, minimum, maximum]) !==
-          JSON.stringify([wallet.identifier, wallet.status, wallet.fee, wallet.minimum, wallet.maximum]), 400, 'Change at least one setting before saving.');
+        const actions = [];
+        if (identifier !== wallet.identifier) actions.push(wallet.identifier === null ? 'add' : 'replace');
+        if (status !== wallet.status) actions.push(status);
+        if (fee !== wallet.fee || minimum !== wallet.minimum || maximum !== wallet.maximum ||
+            flags[0] !== wallet.demoDeposit || flags[1] !== wallet.demoWithdrawal) actions.push('settings');
+        requireValue(actions.length > 0, 400, 'Change at least one setting before saving.');
         verifyCode(actor, code);
-        const values = [identifier, status, fee, minimum, maximum];
         const next = revision + 1;
         updateWallet.run(next, ...values, route);
-        addHistory.run(route, next, requestId, requestHash, actor.username, new Date().toISOString(), reason.trim(), ...values);
+        addHistory.run(route, next, requestId, requestHash, actor.username, new Date().toISOString(), reason.trim(), ...values, actions.join(','));
         return { revision: next, duplicate: false };
       });
     });
