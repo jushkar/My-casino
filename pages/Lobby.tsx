@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Layout } from '../components/Layout';
+import { usePlayer } from '../services/player';
 import { DemoWallets } from '../components/DemoWallets';
 import { Link } from 'react-router-dom';
 import { audio } from '../services/audio';
@@ -127,6 +128,7 @@ const GAMES_CATALOG: GameCatalogItem[] = [
 ];
 
 export default function Lobby() {
+  const { player } = usePlayer();
   const [session, setSession] = useState(engine.getSession());
   const [filter, setFilter] = useState<'ALL' | 'ORIGINALS' | 'INDIAN' | 'TABLE' | 'JACKPOT'>('ALL');
   const [search, setSearch] = useState('');
@@ -242,7 +244,11 @@ export default function Lobby() {
           </div>
 
           {/* Right VIP Account Summary Card */}
-          <div className="lg:col-span-4 bg-[#0d1322] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-4 shadow-xl">
+          {player ? <section className="player-card lg:col-span-4">
+            <h2 className="text-xl font-bold">{player.username}</h2>
+            <p><strong>{formatINR(player.balance)}</strong> available account credits</p>
+            <Link to="/account" className="player-secondary">Player account and requests</Link>
+          </section> : <div className="lg:col-span-4 bg-[#0d1322] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-4 shadow-xl">
             <div>
               <div className="flex items-center justify-between text-xs mb-2">
                 <span className="font-bold text-white flex items-center gap-1.5">
@@ -305,7 +311,7 @@ export default function Lobby() {
                 Claim Rakeback
               </button>
             </div>
-          </div>
+          </div>}
         </section>
 
         {/* Featured Spotlight: Aviator Crash, Mines, Plinko, Roulette */}

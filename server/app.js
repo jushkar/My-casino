@@ -5,6 +5,7 @@ import serveStatic from '@fastify/static';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { codeStep, digest, hashPassword, verifyPassword, newSecret, same, secretBox } from './auth.js';
+import { addPlayerRoutes } from './player-accounts.js';
 import { openStore, transaction } from './store.js';
 
 const sessionLifetime = 8 * 60 * 60 * 1000;
@@ -105,17 +106,19 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
   };
   const verifyCode = (actor, code) => {
     const step = codePattern.test(code ?? '') ? codeStep(box.open(actor.totp_secret), code, actor.last_step) : null;
-    requireValue(step !== null, 403, 'Enter a fresh authenticator code. If you just used one, wait for the next code.');
+    requireValue(step !== null, 403, 'Enter a fresh authenticator code. If this code expired or was already used, wait for the next code and retry.');
     advanceCode.run(step);
   };
 
   app.after(() => {
+    addPlayerRoutes(app, { db, origin, csrfKey, cookieOptions, ownerCsrf: csrf, requireOwner, verifyCode });
     if (dist) {
       for (const path of gamePaths) app.get(path, (_req, reply) => reply.redirect('/#' + path));
     }
     for (const [path, file, type] of [
       ['/owner', 'owner.html', 'text/html'],
       ['/owner/panel.js', 'owner.js', 'application/javascript'],
+      ['/owner/demo.js', 'owner-demo.js', 'application/javascript'],
       ['/owner/panel.css', 'owner.css', 'text/css'],
     ]) {
       app.get(path, async (_req, reply) => reply.type(type).send(await readFile(new URL(file, import.meta.url))));
@@ -204,12 +207,13 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
         requireValue(wallet, 404, 'Unknown network route.');
         requireValue(Number.isSafeInteger(revision) && revision >= 0 && typeof requestId === 'string'
           && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId)
-          && (identifier === null || (typeof identifier === 'string' && identifierPattern.test(identifier)))
           && ['enabled', 'disabled', 'archived'].includes(status)
           && typeof demoDeposit === 'boolean' && typeof demoWithdrawal === 'boolean'
           && [fee, minimum, maximum].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000)
           && maximum >= minimum && typeof reason === 'string' && isText(reason.trim(), 1, 240)
           && typeof code === 'string' && codePattern.test(code), 400, 'Check the identifier, limits, reason and authenticator code.');
+        requireValue(identifier === null || (typeof identifier === 'string' && identifierPattern.test(identifier)),
+          400, 'Use DEMO_ followed by 1–64 uppercase letters, digits, underscores or hyphens. Start with a letter or digit.');
         const settings = [identifier, status, fee, minimum, maximum];
         const flags = [Number(demoDeposit), Number(demoWithdrawal)];
         const values = [...settings, ...flags];
@@ -222,7 +226,7 @@ export function buildApp({ origin, filename, key, bootstrap, dist }) {
           requireValue(same(previous.request_hash, requestHash), 409, 'This save ID was already used for different settings.');
           return { revision: previous.revision, duplicate: true };
         }
-        requireValue(wallet.revision === revision, 409, 'This route changed elsewhere. Reload its settings before saving.');
+        requireValue(wallet.revision === revision, 409, 'This route changed elsewhere. Select Refresh route and keep edits, then review before saving.');
         requireValue(identifier !== null || (status !== 'enabled' && wallet.identifier === null),
           400, 'Keep the existing demo identifier or enter a replacement. Enabled routes require an identifier.');
         const actions = [];

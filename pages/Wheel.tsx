@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { wheelOutcome } from '../services/game-outcomes';
+import { wheelMultipliers, wheelOutcome } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck } from 'lucide-react';
@@ -27,32 +27,7 @@ const COLOR_MAP: Record<number, string> = {
 };
 
 function buildWheelSegments(risk: RiskLevel, count: SegmentCount): Segment[] {
-  const segments: number[] = [];
-  if (risk === 'LOW') {
-    for (let i = 0; i < count; i++) {
-      if (i === 0) segments.push(3);
-      else if (i % 5 === 0) segments.push(0);
-      else if (i % 2 === 0) segments.push(1.5);
-      else segments.push(1.2);
-    }
-  } else if (risk === 'MEDIUM') {
-    for (let i = 0; i < count; i++) {
-      if (i === 0) segments.push(count === 30 ? 30 : 20);
-      else if (i % 6 === 0) segments.push(5);
-      else if (i % 3 === 0) segments.push(3);
-      else if (i % 2 === 0) segments.push(2);
-      else segments.push(0);
-    }
-  } else {
-    // HIGH RISK
-    for (let i = 0; i < count; i++) {
-      if (i === 0) segments.push(count === 30 ? 50 : count === 20 ? 30 : 10);
-      else if (i === Math.floor(count / 2) && count >= 20) segments.push(10);
-      else if (i % 5 === 0) segments.push(3);
-      else segments.push(0);
-    }
-  }
-
+  const segments = wheelMultipliers(risk, count);
   return segments.map((mult) => ({
     mult,
     color: COLOR_MAP[mult] || '#10b981',

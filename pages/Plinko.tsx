@@ -1,26 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { plinkoOutcome } from '../services/game-outcomes';
+import { PLINKO_TABLE, plinkoOutcome } from '../services/game-outcomes';
 import { gameEngine } from '../services/engine';
 import { sound } from '../services/sound';
 import { ShieldCheck, Sparkles } from 'lucide-react';
-
-const MULTIPLIERS: Record<number, Record<'LOW' | 'MEDIUM' | 'HIGH', number[]>> = {
-  8: {
-    LOW: [5.6, 2.1, 1.1, 1, 0.5, 1, 1.1, 2.1, 5.6],
-    MEDIUM: [13, 3, 1.3, 0.7, 0.4, 0.7, 1.3, 3, 13],
-    HIGH: [29, 4, 1.5, 0.3, 0.2, 0.3, 1.5, 4, 29],
-  },
-  12: {
-    LOW: [10, 3, 1.6, 1.4, 1.1, 1, 0.5, 1, 1.1, 1.4, 1.6, 3, 10],
-    MEDIUM: [33, 11, 4, 2, 1.1, 0.6, 0.3, 0.6, 1.1, 2, 4, 11, 33],
-    HIGH: [170, 24, 8.1, 2, 0.7, 0.2, 0.2, 0.2, 0.7, 2, 8.1, 24, 170],
-  },
-  16: {
-    LOW: [16, 9, 2, 1.4, 1.4, 1.2, 1.1, 1, 0.5, 1, 1.1, 1.2, 1.4, 1.4, 2, 9, 16],
-    MEDIUM: [110, 41, 10, 5, 3, 1.5, 1, 0.5, 0.3, 0.5, 1, 1.5, 3, 5, 10, 41, 110],
-    HIGH: [1000, 130, 26, 9, 4, 2, 0.2, 0.2, 0.2, 0.2, 0.2, 2, 4, 9, 26, 130, 1000],
-  },
-};
 
 interface Ball {
   id: number;
@@ -53,7 +35,7 @@ export const Plinko: React.FC = () => {
   const reqIdRef = useRef<number | null>(null);
   const requestDrawRef = useRef<(() => void) | null>(null);
 
-  const currentMultipliers = MULTIPLIERS[rows][risk];
+  const currentMultipliers = PLINKO_TABLE[rows][risk];
 
   const dropBall = (delay = 0) => {
     const state = gameEngine.getState();

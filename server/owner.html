@@ -6,6 +6,7 @@
   <title>Owner panel · My Casino</title>
   <link rel="stylesheet" href="/owner/panel.css">
   <script src="/owner/panel.js" defer></script>
+  <script src="/owner/demo.js" defer></script>
 </head>
 <body>
   <main>
@@ -35,10 +36,15 @@
       <p>Manage the nonpayable demo identifiers shown to visitors.</p>
       <label for="route">Network route</label>
       <select id="route"></select>
-      <p><button id="refresh" type="button">Reload route</button></p>
+      <section class="review" aria-label="Selected demo wallet">
+        <strong id="wallet-selected"></strong>
+        <p>Current identifier <code id="wallet-current"></code></p>
+        <button id="edit-identifier" type="button">Edit identifier</button>
+        <button id="refresh" type="button">Refresh route and keep edits</button>
+      </section>
       <form id="wallet" hidden>
-        <p>Identifiers begin with <code>DEMO_</code> and use uppercase letters, digits, underscores or hyphens.</p>
-        <label>Demo identifier<input name="identifier" placeholder="DEMO_EXAMPLE" pattern="DEMO_[A-Z0-9][A-Z0-9_\-]{0,63}" maxlength="69" autocapitalize="characters" spellcheck="false"></label>
+        <label>Demo identifier<input aria-describedby="identifier-help" name="identifier" placeholder="DEMO_EXAMPLE" pattern="DEMO_[A-Z0-9][A-Z0-9_\-]{0,63}" maxlength="69" autocapitalize="characters" spellcheck="false"></label>
+        <p id="identifier-help">Start with <code>DEMO_</code>, then 1–64 uppercase letters, digits, underscores or hyphens. The first character after the prefix must be a letter or digit.</p>
         <label for="visibility">Visibility<select id="visibility" name="status"><option value="enabled">Enabled</option><option value="disabled">Disabled</option><option value="archived">Archived</option></select></label>
         <fieldset>
           <legend>Demo route flags</legend>
@@ -46,7 +52,7 @@
             <label><input name="demoDeposit" type="checkbox"> Demo deposit enabled</label>
             <label><input name="demoWithdrawal" type="checkbox"> Demo withdrawal enabled</label>
           </div>
-          <p>Public deposit and withdrawal controls stay disabled.</p>
+          <p>Real deposits and payouts are disabled. The withdrawal flag permits virtual-only player requests on this route.</p>
         </fieldset>
         <fieldset>
           <legend>Demo fees and limits in whole virtual credits</legend>
@@ -74,6 +80,25 @@
         <h2 id="history-title">Version history</h2>
         <ol id="history"></ol>
         <button id="older" hidden>Load earlier versions</button>
+      </section>
+      <section aria-labelledby="codes-title">
+        <h2 id="codes-title">Signup bonus codes</h2>
+        <button id="load-codes" type="button">Refresh bonus codes</button>
+        <ul id="codes-list"></ul>
+        <form id="bonus-form">
+          <label>Bonus code<input name="code" autocomplete="off" minlength="3" maxlength="32" required></label>
+          <label>Bonus credits<input type="number" name="amount" min="1" max="1000000000" required></label>
+          <label>Expiry (local time)<input name="expiry" type="datetime-local" required></label>
+          <label>Redemption cap<input name="cap" type="number" min="1" max="1000000" required></label>
+          <label>Fresh authenticator code<input name="mfa" inputmode="numeric" pattern="[0-9]{6}" required></label>
+          <button>Create bonus code</button>
+        </form>
+      </section>
+      <section aria-labelledby="requests-title">
+        <h2 id="requests-title">Virtual withdrawal requests</h2>
+        <p>Approvals finalize a virtual debit. Rejections release the reserved credits. No payout occurs.</p>
+        <button id="load-requests" type="button">Refresh requests and history</button>
+        <ul id="requests-list"></ul>
       </section>
     </section>
   </main>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
-import { plinkoOutcome } from '../../services/game-outcomes.ts';
+import { PLINKO_TABLE, plinkoOutcome } from '../../services/game-outcomes.ts';
 
 const source = readFileSync(new URL('../../pages/Plinko.tsx', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, {
@@ -34,7 +34,7 @@ function measureFrames(scenario, idleBeforeDrop = 0) {
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: Symbol() },
     '../services/engine': { gameEngine: engine },
     '../services/sound': { sound: new Proxy({}, { get: () => () => {} }) },
-    '../services/game-outcomes': { plinkoOutcome },
+    '../services/game-outcomes': { PLINKO_TABLE, plinkoOutcome },
     'lucide-react': new Proxy({}, { get: (_, prop) => prop }),
   };
   const ctx = new Proxy({

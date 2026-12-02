@@ -13,6 +13,9 @@ import { Wheel } from './pages/Wheel';
 import { Baccarat } from './pages/Baccarat';
 import { Keno } from './pages/Keno';
 import { Statistics } from './pages/Statistics';
+import PlayerAccount from './pages/PlayerAccount';
+import AccountGame, { type AccountGameId } from './pages/AccountGame';
+import { PlayerProvider, usePlayer } from './services/player';
 import { engine } from './services/engine';
 
 function ScrollToTop() {
@@ -43,10 +46,6 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 
   handleHardReset = () => {
-    try {
-      localStorage.clear();
-      sessionStorage.clear();
-    } catch (e) {}
     engine.hardReset();
     window.location.reload();
   };
@@ -57,7 +56,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
         <div className="flex flex-col items-center justify-center min-h-screen bg-[#070b14] text-white p-6 text-center font-sans">
           <h1 className="text-3xl font-extrabold text-[#fbbf24] mb-2">Session Reset Required</h1>
           <p className="text-[#94a3b8] mb-6 max-w-md text-sm">
-            Local session storage encountered an error. Reset the local virtual credit session to continue. VIRTUAL CREDITS ONLY — NO MONETARY VALUE — NO DEPOSITS OR WITHDRAWALS. Credits are nontransferable and nonredeemable.
+            Local session storage encountered an error. Reset the local virtual credit session to continue. VIRTUAL CREDITS ONLY — NO MONETARY VALUE — NO REAL DEPOSITS OR PAYOUTS. Credits are nontransferable and nonredeemable.
           </p>
           <button
             type="button"
@@ -74,28 +73,42 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 }
 
+function GameEntry({ game, guest }: { game: AccountGameId; guest: React.ReactNode }) {
+  const { player } = usePlayer();
+  if (player === undefined) return <Layout><p role="status">Loading game session…</p></Layout>;
+  if (player) return <Layout><AccountGame key={player.username + ':' + game} game={game} /></Layout>;
+  return <>{guest}</>;
+}
+
+function StatisticsEntry() {
+  const { player } = usePlayer();
+  return <Layout>{player ? <PlayerAccount /> : <Statistics />}</Layout>;
+}
+
 const App: React.FC = () => {
   return (
     <ErrorBoundary>
+      <PlayerProvider>
       <HashRouter>
         <ScrollToTop />
         <Routes>
           <Route path="/" element={<Lobby />} />
-          <Route path="/crash" element={<Crash />} />
-          <Route path="/dice" element={<Layout><Dice /></Layout>} />
-          <Route path="/roulette" element={<Layout><Roulette /></Layout>} />
+          <Route path="/crash" element={<GameEntry game="crash" guest={<Crash />} />} />
+          <Route path="/dice" element={<GameEntry game="dice" guest={<Layout><Dice /></Layout>} />} />
+          <Route path="/roulette" element={<GameEntry game="roulette" guest={<Layout><Roulette /></Layout>} />} />
 
-          <Route path="/mines" element={<Layout><Mines /></Layout>} />
-          <Route path="/plinko" element={<Layout><Plinko /></Layout>} />
-          <Route path="/blackjack" element={<Layout><Blackjack /></Layout>} />
+          <Route path="/mines" element={<GameEntry game="mines" guest={<Layout><Mines /></Layout>} />} />
+          <Route path="/plinko" element={<GameEntry game="plinko" guest={<Layout><Plinko /></Layout>} />} />
+          <Route path="/blackjack" element={<GameEntry game="blackjack" guest={<Layout><Blackjack /></Layout>} />} />
 
           <Route path="/fairness" element={<Layout><Fairness /></Layout>} />
 
-          <Route path="/wheel" element={<Layout><Wheel /></Layout>} />
-          <Route path="/baccarat" element={<Layout><Baccarat /></Layout>} />
-          <Route path="/keno" element={<Layout><Keno /></Layout>} />
+          <Route path="/wheel" element={<GameEntry game="wheel" guest={<Layout><Wheel /></Layout>} />} />
+          <Route path="/baccarat" element={<GameEntry game="baccarat" guest={<Layout><Baccarat /></Layout>} />} />
+          <Route path="/keno" element={<GameEntry game="keno" guest={<Layout><Keno /></Layout>} />} />
           <Route path="/transactions" element={<Navigate to="/statistics" replace />} />
-          <Route path="/statistics" element={<Layout><Statistics /></Layout>} />
+          <Route path="/statistics" element={<StatisticsEntry />} />
+          <Route path="/account" element={<Layout><PlayerAccount /></Layout>} />
           <Route path="*" element={<Layout>
             <section className="mx-auto max-w-lg p-6 text-center">
               <h1 className="mb-4 text-2xl font-bold">Page unavailable</h1>
@@ -104,6 +117,7 @@ const App: React.FC = () => {
           </Layout>} />
         </Routes>
       </HashRouter>
+      </PlayerProvider>
     </ErrorBoundary>
   );
 };

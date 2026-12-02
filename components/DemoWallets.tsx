@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { usePlayer } from '../services/player';
 
 interface DemoRoute {
   route: string;
@@ -7,7 +9,8 @@ interface DemoRoute {
   identifier: string;
 }
 
-export function DemoWallets() {
+export function DemoWallets({ onNavigate }: { onNavigate?: () => void } = {}) {
+  const { player } = usePlayer();
   const [routes, setRoutes] = useState<DemoRoute[]>();
   const [failed, setFailed] = useState(false);
 
@@ -27,9 +30,11 @@ export function DemoWallets() {
     <section aria-label="Demo wallet identifiers" className="rounded-2xl border border-white/10 bg-[#111b2d] p-4 sm:p-6">
       <h2 className="text-lg font-bold text-white">Demo wallet identifiers</h2>
       <p className="mt-1 text-sm text-slate-300">Virtual credits only. Demo identifiers cannot receive funds.</p>
-      <div className="mt-3 flex flex-wrap gap-2" aria-label="Funding unavailable in this demo">
+      <div className="mt-3 flex flex-wrap gap-2" aria-label="Virtual credit options">
         <button type="button" disabled className="rounded-lg border border-white/15 px-3 py-2 text-slate-400">Deposit disabled</button>
-        <button type="button" disabled className="rounded-lg border border-white/15 px-3 py-2 text-slate-400">Withdraw disabled</button>
+        <Link to="/account" onClick={onNavigate} className="player-secondary">
+          {player ? 'Request virtual-credit withdrawal' : 'Sign in to request virtual-credit withdrawal'}
+        </Link>
       </div>
       {failed ? <p role="status" className="mt-3 text-sm text-slate-300">Demo identifiers are temporarily unavailable.</p>
         : !routes ? <p role="status" className="mt-3 text-sm text-slate-300">Loading demo identifiers…</p>

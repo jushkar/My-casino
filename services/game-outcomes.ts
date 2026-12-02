@@ -201,3 +201,51 @@ export function baccaratOutcome(
 
   return { p, b, pScore, bScore, winner, totalPayout, pairHit };
 }
+
+export const PLINKO_TABLE: Record<number, Record<'LOW' | 'MEDIUM' | 'HIGH', number[]>> = {
+  8: {
+    LOW: [5.6, 2.1, 1.1, 1, 0.5, 1, 1.1, 2.1, 5.6],
+    MEDIUM: [13, 3, 1.3, 0.7, 0.4, 0.7, 1.3, 3, 13],
+    HIGH: [29, 4, 1.5, 0.3, 0.2, 0.3, 1.5, 4, 29],
+  },
+  12: {
+    LOW: [10, 3, 1.6, 1.4, 1.1, 1, 0.5, 1, 1.1, 1.4, 1.6, 3, 10],
+    MEDIUM: [33, 11, 4, 2, 1.1, 0.6, 0.3, 0.6, 1.1, 2, 4, 11, 33],
+    HIGH: [170, 24, 8.1, 2, 0.7, 0.2, 0.2, 0.2, 0.7, 2, 8.1, 24, 170],
+  },
+  16: {
+    LOW: [16, 9, 2, 1.4, 1.4, 1.2, 1.1, 1, 0.5, 1, 1.1, 1.2, 1.4, 1.4, 2, 9, 16],
+    MEDIUM: [110, 41, 10, 5, 3, 1.5, 1, 0.5, 0.3, 0.5, 1, 1.5, 3, 5, 10, 41, 110],
+    HIGH: [1000, 130, 26, 9, 4, 2, 0.2, 0.2, 0.2, 0.2, 0.2, 2, 4, 9, 26, 130, 1000],
+  },
+};
+
+export function wheelMultipliers(risk: 'LOW' | 'MEDIUM' | 'HIGH', count: 10 | 20 | 30): number[] {
+  const segments: number[] = [];
+  if (risk === 'LOW') {
+    for (let i = 0; i < count; i++) {
+      if (i === 0) segments.push(3);
+      else if (i % 5 === 0) segments.push(0);
+      else if (i % 2 === 0) segments.push(1.5);
+      else segments.push(1.2);
+    }
+  } else if (risk === 'MEDIUM') {
+    for (let i = 0; i < count; i++) {
+      if (i === 0) segments.push(count === 30 ? 30 : 20);
+      else if (i % 6 === 0) segments.push(5);
+      else if (i % 3 === 0) segments.push(3);
+      else if (i % 2 === 0) segments.push(2);
+      else segments.push(0);
+    }
+  } else {
+    // HIGH RISK
+    for (let i = 0; i < count; i++) {
+      if (i === 0) segments.push(count === 30 ? 50 : count === 20 ? 30 : 10);
+      else if (i === Math.floor(count / 2) && count >= 20) segments.push(10);
+      else if (i % 5 === 0) segments.push(3);
+      else segments.push(0);
+    }
+  }
+
+  return segments;
+}

@@ -851,8 +851,7 @@ export class SimulationEngine {
 
   public hardReset() {
     try {
-      localStorage.clear();
-      sessionStorage.clear();
+      localStorage.removeItem(STORAGE_KEY);
     } catch (e) {}
     this.session = this.initializeSession();
     this.notify();

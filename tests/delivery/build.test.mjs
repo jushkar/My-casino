@@ -40,12 +40,12 @@ test('built lobby, owner shell and nine direct routes are available with no fund
   const paths = [...lobby.body.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map(match => '/' + match[1]);
   assert.ok(paths.some(path => path.endsWith('.js')));
   assert.ok(paths.some(path => path.endsWith('.css')));
-  const responses = await Promise.all([...paths, '/favicon.svg', '/owner/panel.js', '/owner/panel.css'].map(path => app.inject(path)));
+  const responses = await Promise.all([...paths, '/favicon.svg', '/owner/panel.js', '/owner/demo.js', '/owner/panel.css'].map(path => app.inject(path)));
   assert.ok(responses.every(reply => reply.statusCode === 200));
   const sources = [lobby.body, owner.body, ...responses.map(reply => reply.body)];
   assert.ok(sources.every(text => !text.includes(bootstrap) && !text.includes(key.toString('hex'))));
   const bundle = responses[paths.findIndex(path => path.endsWith('.js'))].body;
   assert.match(bundle, /disabled:!0.{0,160}Deposit disabled/);
-  assert.match(bundle, /disabled:!0.{0,160}Withdraw disabled/);
+  assert.match(bundle, /Request virtual-credit withdrawal/);
   assert.doesNotMatch(bundle, /OWNER_ENCRYPTION_KEY|OWNER_BOOTSTRAP_SECRET|PhonePe|Paytm|IMPS/i, 'public bundle has no payment or owner configuration');
 });

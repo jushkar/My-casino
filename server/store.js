@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const migrations = ['001-owner.sql', '002-wallet-policy.sql'];
+const migrations = ['001-owner.sql', '002-wallet-policy.sql', '003-player-accounts.sql'];
 
 export function openStore(filename) {
   mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });

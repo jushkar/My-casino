@@ -21,7 +21,7 @@ async function availablePort() {
   return port;
 }
 
-test('owner changes survive an OS process restart and concurrent processes share revision checks', { timeout: 30_000 }, async t => {
+test('owner versions, player balance, active round and reserved request survive an OS process restart', { timeout: 30_000 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'casino-process-'));
   const children = new Map();
   const bootstrap = randomBytes(32).toString('hex');
@@ -53,7 +53,7 @@ test('owner changes survive an OS process restart and concurrent processes share
     }
     assert.fail('server startup timed out');
   }
-  function client(origin, cookies = new Map()) {
+  function client(origin, cookies = new Map(), scope = 'owner') {
     let csrf;
     const request = async (path, payload) => {
       const headers = { Cookie: [...cookies].map(([key, value]) => key + '=' + value).join('; ') };
@@ -70,7 +70,7 @@ test('owner changes survive an OS process restart and concurrent processes share
     return {
       request, cookies,
       async session() {
-        const { status, body } = await request('/api/owner/session');
+        const { status, body } = await request('/api/' + scope + '/session');
         assert.equal(status, 200);
         csrf = body.csrf;
         return body;
@@ -98,6 +98,22 @@ test('owner changes survive an OS process restart and concurrent processes share
   });
   const change = edit('DEMO_PROCESS_BSC', totp.generate({ timestamp: time }));
   assert.equal((await owner.request(wallet, change)).status, 200);
+
+  const player = client(initial.origin, new Map(), 'player');
+  await player.session();
+  const playerPassword = randomBytes(24).toString('hex');
+  const registered = await player.request('/api/player/register', {
+    username: 'process-player', password: playerPassword, requestId: randomUUID(),
+  });
+  assert.equal(registered.status, 200);
+  await player.session();
+  const requestPayload = { route: 'USDT/bsc', revision: 1, amount: 5, requestId: randomUUID() };
+  const withdrawal = await player.request('/api/player/requests', requestPayload);
+  assert.equal(withdrawal.status, 200);
+  const gamePayload = { action: 'start', stake: 10, mines: 3, requestId: randomUUID() };
+  const started = await player.request('/api/player/games/mines', gamePayload);
+  assert.equal(started.status, 200);
+  assert.equal(started.body.balance, 24982);
   await stop(initial.child);
 
   const first = await start(time + 30_000);
@@ -108,6 +124,16 @@ test('owner changes survive an OS process restart and concurrent processes share
     ['USDT/ethereum', 'DEMO_USDT_ETH'], ['USDT/bsc', 'DEMO_PROCESS_BSC'],
   ]);
   assert.ok(publicRoutes.body.routes.every(row => !('fee' in row) && !('demoDeposit' in row)));
+
+  const playerAfter = client(first.origin, new Map(player.cookies), 'player');
+  assert.deepEqual((await playerAfter.session()).player, { username: 'process-player', balance: 24982 });
+  const ownRequests = (await playerAfter.request('/api/player/requests')).body.requests;
+  assert.deepEqual(ownRequests.map(row => [row.id, row.status, row.total]), [[withdrawal.body.request.id, 'pending', 8]]);
+  const stillActive = (await playerAfter.request('/api/player/games/mines')).body.round;
+  assert.equal(stillActive.id, started.body.round.id);
+  assert.equal(stillActive.status, 'active');
+  assert.equal((await playerAfter.request('/api/player/games/mines', gamePayload)).body.round.id, stillActive.id);
+  assert.equal((await playerAfter.request('/api/player/requests', requestPayload)).body.balance, 24982);
 
   const ownerAfter = client(first.origin, new Map(owner.cookies));
   assert.equal((await ownerAfter.session()).username, username);

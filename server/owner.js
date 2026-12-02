@@ -79,12 +79,12 @@ async function showSession() {
   }
 }
 
-async function loadRoutes() {
+async function loadRoutes(draft) {
   const selected = route.value;
   ({ routes } = await get('/api/owner/wallets'));
   route.replaceChildren(...routes.map(row => new Option(row.asset + ' / ' + row.networkLabel, row.route)));
   if (routes.some(row => row.route === selected)) route.value = selected;
-  await showWallet();
+  await showWallet(draft);
 }
 
 const formatAmount = value => Number(value).toLocaleString();
@@ -94,6 +94,8 @@ function renderReview() {
   const row = routes.find(item => item.route === route.value);
   if (!row) return;
   byId('review-route').textContent = row.asset + ' / ' + row.networkLabel;
+  byId('wallet-selected').textContent = byId('review-route').textContent;
+  byId('wallet-current').textContent = row.identifier ?? 'No identifier';
   byId('review-old').textContent = row.identifier ?? 'No identifier';
   byId('review-old-status').textContent = row.status;
   byId('review-new').textContent = field('identifier').value.trim() || 'No identifier';
@@ -111,12 +113,11 @@ function renderReview() {
   } else {
     const withinLimits = sample >= minimum && sample <= maximum;
     preview.textContent = 'Flat demo fee ' + formatAmount(fee) + ' credits. ' +
-      (!withinLimits ? 'Sample is outside the limits.' : sample < fee ? 'Sample is below the fee.'
-        : formatAmount(sample - fee) + ' credits after the fee.');
+      (!withinLimits ? 'Sample is outside the limits.' : formatAmount(sample + fee) + ' total reserved credits.');
   }
 }
 
-async function showWallet() {
+async function showWallet(draft) {
   const row = routes.find(row => row.route === route.value);
   wallet.hidden = !row;
   if (!row) {
@@ -131,6 +132,14 @@ async function showWallet() {
   byId('sample').value = '';
   wallet.elements.reason.value = '';
   wallet.elements.code.value = '';
+  if (draft?.route === row.route) {
+    for (const [name, value] of Object.entries(draft.changes)) {
+      const input = field(name);
+      if (typeof value === 'boolean') input.checked = value;
+      else input.value = value;
+    }
+    field('reason').value = draft.reason;
+  }
   attempt = null;
   history.replaceChildren();
   next = null;
@@ -194,9 +203,31 @@ byId('logout').addEventListener('click', run(async () => {
 }));
 route.addEventListener('change', run(showWallet));
 wallet.addEventListener('input', renderReview);
+byId('edit-identifier').addEventListener('click', () => {
+  field('identifier').focus();
+  field('identifier').select();
+});
+wallet.addEventListener('invalid', event => {
+  if (event.target === field('identifier')) {
+    message.textContent = 'Use the DEMO_ format shown beside the identifier.';
+  }
+  if (event.target === field('code')) {
+    message.textContent = 'Enter the current six-digit authenticator code.';
+  }
+}, true);
 byId('refresh').addEventListener('click', run(async () => {
+  const row = routes.find(item => item.route === route.value);
+  const draft = row ? { route: row.route, changes: {}, reason: field('reason').value } : null;
+  if (draft) {
+    for (const name of ['identifier', 'status', 'fee', 'minimum', 'maximum', 'demoDeposit', 'demoWithdrawal']) {
+      const current = name.startsWith('demo') ? Boolean(row[name]) : String(row[name] ?? '');
+      const value = typeof current === 'boolean' ? field(name).checked : field(name).value;
+      if (value !== current) draft.changes[name] = value;
+    }
+  }
   csrf = (await get('/api/owner/session')).csrf;
-  await loadRoutes();
+  await loadRoutes(draft);
+  if (draft) message.textContent = 'Current revision loaded. Review your retained edits and enter a fresh code.';
 }));
 older.addEventListener('click', run(loadHistory));
 wallet.addEventListener('submit', run(async values => {

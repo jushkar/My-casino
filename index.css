@@ -118,3 +118,14 @@ button:disabled {
 .royal-surface {
   background: radial-gradient(circle at 50% 25%, #161f38 0%, #0d1322 62%, #070b14 100%);
 }
+
+@layer components {
+  .player-card { @apply space-y-4 rounded-2xl border border-slate-700 bg-slate-900/80 p-4 text-slate-100 sm:p-6; }
+  .player-form { @apply grid max-w-xl gap-3; }
+  .player-form label { @apply grid gap-1 text-sm font-semibold text-slate-200; }
+  .player-form input:not([type=checkbox]), .player-form select {
+    @apply min-h-11 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-base text-white;
+  }
+  .player-action { @apply inline-flex min-h-10 w-fit items-center rounded-lg bg-amber-300 px-3 py-2 font-semibold text-slate-950 disabled:opacity-50; }
+  .player-secondary { @apply inline-flex min-h-10 w-fit items-center rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 font-medium text-slate-100 disabled:opacity-50; }
+}

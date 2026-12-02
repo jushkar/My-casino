@@ -1,6 +1,7 @@
 import { DemoWallets } from './DemoWallets';
 import React, { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { usePlayer } from '../services/player';
 import { engine, formatINR } from '../services/engine';
 import { audio } from '../services/audio';
 import { GameStudioBar } from './GameStudioBar';
@@ -23,7 +24,6 @@ import {
   MessageSquare,
   Menu,
   X,
-  RotateCcw,
   Zap,
   Crown,
 } from 'lucide-react';
@@ -39,11 +39,14 @@ const PAGE_TITLES: Record<string, string> = {
   '/wheel': 'Fortune Wheel',
   '/keno': 'Keno 40',
   '/dice': 'Classic Dice',
+  '/account': 'Player account',
   '/statistics': 'Statistics & P&L',
   '/fairness': 'Provably Fair Verifier',
 };
 
 export const WalletModal = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
+  const { player } = usePlayer();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState(engine.getSession());
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => engine.subscribe(setSession), []);
@@ -56,8 +59,15 @@ export const WalletModal = ({ open, onClose }: { open: boolean; onClose: () => v
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
       if (event.key === 'Tab') {
-        event.preventDefault();
-        closeRef.current?.focus();
+        const items = dialogRef.current?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)');
+        if (!items?.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (!dialogRef.current?.contains(document.activeElement) ||
+            (!event.shiftKey && document.activeElement === last) || (event.shiftKey && document.activeElement === first)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
       }
     };
     document.addEventListener('keydown', onKey);
@@ -69,12 +79,12 @@ export const WalletModal = ({ open, onClose }: { open: boolean; onClose: () => v
   }, [open, onClose]);
   if (!open) return null;
   return <div className="fixed inset-0 z-[1300] bg-black/80 flex items-center justify-center p-4" onClick={onClose}>
-    <div role="dialog" aria-modal="true" aria-label="Virtual credits" className="bg-[#0d1322] border border-white/10 rounded-2xl p-6 max-w-lg max-h-[90dvh] overflow-y-auto space-y-4" onClick={e => e.stopPropagation()}>
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Virtual credits" className="bg-[#0d1322] border border-white/10 rounded-2xl p-6 max-w-lg max-h-[90dvh] overflow-y-auto space-y-4" onClick={e => e.stopPropagation()}>
       <h2 className="text-xl font-bold">Virtual credits</h2>
-      <p>Balance: {formatINR(session.balance)} credits</p>
-      <p>VIRTUAL CREDITS ONLY — NO MONETARY VALUE — NO DEPOSITS OR WITHDRAWALS.</p>
-      <p>Credits are nontransferable and nonredeemable. This balance exists only in this browser.</p>
-      <DemoWallets />
+      <p>Balance: {formatINR(player?.balance ?? session.balance)} credits</p>
+      <p>VIRTUAL CREDITS ONLY — NO MONETARY VALUE — NO REAL DEPOSITS OR PAYOUTS.</p>
+      <p>Credits are nontransferable and nonredeemable. {player ? 'This balance is saved to your player account.' : 'This guest balance exists only in this browser.'}</p>
+      <DemoWallets onNavigate={onClose} />
       <button ref={closeRef} type="button" className="px-4 py-2 bg-amber-500 text-black rounded-xl" onClick={onClose}>Close</button>
     </div>
   </div>;
@@ -136,6 +146,7 @@ const Sidebar = memo(
     ];
 
     const platformLinks = [
+      { to: '/account', label: 'Player account', icon: Crown },
       { to: '/statistics', label: 'Statistics & P&L', icon: BarChart2 },
       { to: '/fairness', label: 'Provably Fair', icon: ShieldCheck },
     ];
@@ -204,19 +215,6 @@ const Sidebar = memo(
             <div><div className="px-3 text-xs text-amber-400">Table & Arcade</div>{casinoSuite.map(item => <SidebarLink key={item.to} {...item} active={pathname === item.to} onClick={() => setOpen(false)} />)}</div>
             <div><div className="px-3 text-xs text-amber-400">Account & Fairness</div>{platformLinks.map(item => <SidebarLink key={item.to} {...item} active={pathname === item.to} onClick={() => setOpen(false)} />)}</div>
           </div>
-          <div className="p-3 border-t border-white/10 bg-[#070b14] shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                engine.resetBalance();
-                audio.playWin();
-              }}
-              className="w-full h-10 px-3 bg-[#131c31] hover:bg-[#1d2a47] border border-white/10 rounded-xl text-xs font-semibold text-[#94a3b8] hover:text-white flex items-center justify-center gap-2 whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-[#f59e0b]" />
-              <span>Reset 25,000 credits</span>
-            </button>
-          </div>
         </aside>
 
         {open && (
@@ -231,6 +229,7 @@ const Sidebar = memo(
 );
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { player } = usePlayer();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const closeWallet = useCallback(() => setWalletOpen(false), []);
@@ -287,7 +286,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
   return (
     <div className="flex flex-col min-h-screen min-h-[100dvh] lg:h-[100dvh] w-full bg-[#070b14] text-white lg:overflow-hidden">
-      {winToast && (
+      {!player && winToast && (
         <div className="fixed top-16 right-4 z-[1250] bg-[#0d1322]/95 border-2 border-[#10b981] rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-3 pointer-events-none">
           <div className="w-9 h-9 rounded-xl bg-[#10b981]/20 border border-[#10b981] flex items-center justify-center text-[#10b981] font-extrabold font-mono text-xs">
             {winToast.mult.toFixed(1)}×
@@ -360,7 +359,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </nav>
 
         {/* Virtual balance information */}
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center shrink-0 gap-2">
+          <Link to="/account" className="rounded-lg px-2 py-2 text-xs text-amber-200" aria-label="Player account">Player</Link>
           <button
             type="button"
             onClick={() => {
@@ -370,7 +370,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             className="flex items-center bg-[#070b14] border border-[#f59e0b]/50 hover:border-[#fbbf24] rounded-xl overflow-hidden whitespace-nowrap shrink-0 shadow-md"
           >
             <span className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-extrabold font-mono text-[#fbbf24] tabular-nums">
-              {formatINR(balance)}
+              {formatINR(player?.balance ?? balance)}
             </span>
             <span className="bg-[#f59e0b] hover:bg-[#fbbf24] text-[#070b14] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-extrabold flex items-center gap-1.5">
               <Wallet className="w-3.5 h-3.5 shrink-0" />
@@ -380,7 +380,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </div>
       </header>
 
-      <div className="bg-[#131c31] text-center text-xs p-2">VIRTUAL CREDITS ONLY — NO MONETARY VALUE — NO DEPOSITS OR WITHDRAWALS. Credits are nontransferable and nonredeemable.</div>
+      <div className="bg-[#131c31] text-center text-xs p-2">VIRTUAL CREDITS ONLY — NO MONETARY VALUE — NO REAL DEPOSITS OR PAYOUTS. Credits are nontransferable and nonredeemable.</div>
       {/* Main Content Area */}
       <div className="flex flex-1 min-h-0 relative">
         <Sidebar open={sidebarOpen} setOpen={setSidebarOpen} pathname={location.pathname} />
@@ -410,7 +410,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <button
+              {!player && <button
                 type="button"
                 onClick={toggleInstant}
                 title="Toggle Turbo Settlement"
@@ -422,7 +422,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               >
                 <Zap className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Turbo</span>
-              </button>
+              </button>}
 
               <button
                 type="button"
@@ -456,7 +456,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <main className="flex-1 lg:overflow-y-auto custom-scrollbar">
             <div className="max-w-[1360px] mx-auto p-2.5 sm:p-5 lg:p-7 pb-20 md:pb-10">
               {children}
-              <GameStudioBar pathname={location.pathname} />
+              {!player && <GameStudioBar pathname={location.pathname} />}
             </div>
           </main>
 
